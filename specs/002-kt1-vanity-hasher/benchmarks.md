@@ -34,3 +34,44 @@ octez-vanity-kt1 --verify 'Once upon a time, the stars of the night sky guided f
 ```
 
 The protocol and the tool agree.
+
+## Protocol hasher after the feature (T031)
+
+Same dumps, `octez-vanity-gpu --bench 8 --device 0`, two runs each, at commit `1850c88`:
+
+| Dump layout | nonces/s |
+|---|---|
+| A (F = 46) | 5.39e9, 5.38e9 |
+| B, host next-to-last (F = 15) | 5.38e9, 5.38e9 |
+| B, kernel (F = 9) | 5.31e9, 5.31e9 |
+| C (F = 3) | 2.67e9, 2.67e9 |
+
+No regression (the generated protocol kernels are byte-identical; the rates are at the top of the earlier range).
+
+## KT1 search (T032, SC-003, SC-004)
+
+`octez-vanity-kt1 --bench 6..8 --device 0 --text <TEXT>`, candidates/s:
+
+| Text | Seed | Layout | candidates/s |
+|---|---|---|---|
+| CLST, 101 bytes | 117 bytes | A, one block | 2.66e9 (SC-003: ≥ 2e9) |
+| 113 bytes | 129 | C | 1.73e9 |
+| 117 bytes | 133 | B, kernel | 2.62e9 |
+| 124 bytes | 140 | B, host next-to-last | 2.66e9 |
+| 144 bytes | 160 | A, two blocks | 2.66e9 |
+| CLST, Native backend (16 threads) | 117 | A | 8.5e6 |
+
+Time to the first match with the CLST text, `--max-matches 1`, SEED 1 to 5 (wall clock, start-up included):
+
+| Name | Expected candidates per match | Times (s) | Mean |
+|---|---|---|---|
+| `tezos` (5, insensitive) | 3.3e7 | 0.42, 0.40, 0.40, 0.39, 0.41 | 0.40 s (SC-004: < 5 s) |
+| `tezosab` (7, insensitive) | 2.78e10 | 1.19, 5.18, 15.39, 11.99, 18.33 | 10.4 s (SC-004: < 2 min) |
+
+Example matches: `KT1TeZoSSnyg56rufKddcKyVUN6TC4Lvb1js`, `KT1TezosABkqjTxD2DX2wMwcpozGf4GvLyVk`.
+
+Each extra case-insensitive character multiplies the expected time by about 29 to 34: about 5 min for 8 characters and 3 h for 9 on this GPU.
+
+## Whole-chunk equivalence (T033)
+
+`test/equivalence.exe --kt1 --whole-chunks 2` (CLST text, index 0, target `ab`): `CHECK OK` for chunks 4242 and 4243, CUDA/PTX 147937 and 147488 hits, identical to Native. `test/equivalence.exe --kt1`: `CHECK OK` for the 6 seed lengths × 2 indices on Native, CUDA/PTX and CUDA/C.

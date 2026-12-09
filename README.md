@@ -66,6 +66,41 @@ sed -i "s/\"hash\": \"[^\"]*\"/\"hash\": \"$h\"/" $P/TEZOS_PROTOCOL
 
 The rest of a release (renaming `proto_<N>` to `proto_<N>_<short hash>`, updating references) is done by `scripts/proto_manager.sh`.
 
+## KT1 addresses of protocol-originated contracts
+
+The protocol originates some contracts itself (CLST, liquidity baking, the bootstrap contracts). Their address comes from a constant text in the protocol source: the operation hash is `Operation_hash.hash_string [text]`, and the address of the contract with origination index `i` (0 for the first one) is
+
+```text
+KT1… = base58check(\002\090\121 ‖ Blake2b-160(Blake2b-256(text) ‖ i as 4 big-endian bytes))
+```
+
+`octez-vanity-kt1` searches for a text that gives an address spelling a name. The text is the fixed text you give, followed by 16 decimal digits, so it stays readable in the source. Every result is checked on the host before it is printed.
+
+**1. Search.** Give the text the seed must start with, and the name. The name is matched from the **4th character**: `KT1` is fixed and the 4th character can only be one of `8-9, A-H, J-N, P-X`, so a name starting with another character is refused. Quote the text so that the shell keeps its spaces:
+
+```sh
+CLST='Once upon a time, the stars of the night sky guided fate, and this is a recollection of those times. '
+octez-vanity-kt1 --text "$CLST" clst --max-matches 3
+# KT1CLsTfzJZw29xnv2TwrLJm9Z2wMsHfgCE7 0000000000477691 "Once upon a time, … of those times. 0000000000477691"
+```
+
+Each line is the address, the 16 digits, and the whole seed as an OCaml string literal.
+
+**2. Check.** `--verify` prints the operation hash and the address of any seed, without a GPU:
+
+```sh
+octez-vanity-kt1 --verify "${CLST}0000000000477691" | tail -1
+# KT1CLsTfzJZw29xnv2TwrLJm9Z2wMsHfgCE7
+```
+
+**3. Paste the literal** in the protocol source, in place of the current text (for CLST, `initialize_accumulator_native_contract` in `src/proto_alpha/lib_protocol/init_storage.ml`).
+
+**4. Confirm** with the protocol. For CLST, in a mockup of the rebuilt protocol: `octez-client --mode mockup --base-dir <dir> rpc get /chains/main/blocks/head/context/stez/contract_hash`.
+
+`--index N` searches the address of the N-th contract originated from the seed (bootstrap contracts use 0, 1, 2…). The other options are those of `octez-vanity-gpu`: `--case-sensitive`, `--max-matches`, `--timeout`, `--start/--count/--instance`, `--progress`, `--device`, `--cpu`, `--list-devices`, `--bench SECONDS [--text TEXT]`. The full contract is in [specs/002-kt1-vanity-hasher/contracts/cli.md](specs/002-kt1-vanity-hasher/contracts/cli.md).
+
+Each candidate costs two Blake2b compressions (the seed, then the contract hash) when the seed fits in one 128-byte block, i.e. a text of at most 112 bytes; the CLST text has 101. On an RTX 5070 Ti this is 2.66·10^9 candidates/s: a 5-character name takes under half a second, 7 characters about 10 s, 8 about 5 minutes and 9 about 3 hours. Longer texts still work, with the slower layouts of `octez-vanity-gpu` (down to 1.7·10^9/s); the start-up summary says when. Measurements: [benchmarks.md](specs/002-kt1-vanity-hasher/benchmarks.md).
+
 ## Modes and options
 
 | Command | Effect |
@@ -121,7 +156,7 @@ Sarek is not in the opam repository. The package pins `spoc`, `sarek`, `sarek-cu
 opam switch create . ocaml-base-compiler.5.4.0 --no-install
 eval $(opam env --switch=. --set-switch)
 opam install . --deps-only --with-test -y
-dune build            # binary: _build/default/bin/main.exe (installed as octez-vanity-gpu)
+dune build            # binaries: octez-vanity-gpu (bin/main.exe), octez-vanity-kt1 (bin/kt1_main.exe)
 ```
 
 To build against a local Sarek checkout instead, pin it before the `opam install` step: `for p in spoc sarek sarek-cuda sarek-hip; do opam pin add -n -y $p <path to Sarek>; done`.
@@ -133,6 +168,7 @@ dune test                                      # unit, layouts 1..128, CLI cram 
 dune exec test/equivalence.exe                 # device == reference, every kernel and backend
 dune exec test/equivalence.exe -- --whole-chunks 2      # selected GPU == Native on 2·10^8 nonces
 dune exec test/equivalence.exe -- --reference-chunk     # selected GPU == reference on 10^8 nonces (~2 min)
+dune exec test/equivalence.exe -- --kt1                 # KT1 kernels == reference, 6 seed lengths, every backend
 ```
 
 Some ground truth lives outside the repository and is found through two environment variables, which have no default:
@@ -144,8 +180,8 @@ Tests that need these files skip when the variable is unset or the files are mis
 
 ## Layout
 
-- `gen/gen_kernel.ml` generates `src/kernels.ml`: three fully unrolled Blake2b kernels.
-- `src/`: library `octez_vanity` (`dump`, `blake2b`, `protocol_hash`, `target`, `nonce_space`, `device_search`, `search`, `multi_device`, `verify`, `bench`).
-- `bin/main.ml`: the command-line interface.
-- `specs/001-gpu-protocol-hasher/`: spec, plan, research, data model, contract, tasks.
+- `gen/gen_kernel.ml` generates `src/kernels.ml`: fully unrolled Blake2b kernels, three for protocol hashes and three for KT1 addresses.
+- `src/`: library `octez_vanity` (`layout`, `dump`, `seed`, `blake2b`, `protocol_hash`, `kt1_hash`, `target`, `nonce_space`, `device_search`, `search`, `multi_device`, `verify`, `bench`, `cli_common`).
+- `bin/main.ml`, `bin/kt1_main.ml`: the two command-line interfaces, `octez-vanity-gpu` and `octez-vanity-kt1`.
+- `specs/001-gpu-protocol-hasher/`, `specs/002-kt1-vanity-hasher/`: spec, plan, research, data model, contract, tasks.
 - `prototype/`: the throughput prototype that validated the approach ([prototype/README.md](prototype/README.md)).

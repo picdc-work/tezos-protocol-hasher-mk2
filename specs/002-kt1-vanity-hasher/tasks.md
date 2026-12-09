@@ -242,19 +242,21 @@ description: "Task list for the GPU vanity search for protocol-originated KT1 ad
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T031 Run `octez-vanity-gpu --bench 10 proto_to_hash.txt` (or a `mkdump` dump of each layout case) before and after the feature on the reference GPU, and record both in `specs/002-kt1-vanity-hasher/benchmarks.md`. The protocol rate must match the 001 record in `README.md` within noise (FR-012).
-- [ ] T032 Run `octez-vanity-kt1 --bench 10` with the CLST text, and with texts of 113, 117, 124 and 144 bytes (cases C, `Kernel_b`, `Host_penultimate`, A with two blocks), and time `--max-matches 1` searches for 5- and 7-character case-insensitive names (five runs each). Record the results in `specs/002-kt1-vanity-hasher/benchmarks.md`. Check SC-003 (≥ 2·10^9/s, case A) and SC-004 (5 characters < 5 s; 7 characters < 2 min on average). If SC-003 fails, try the launch-geometry options of `specs/001-gpu-protocol-hasher/gpu-optimization.md` before changing the kernel.
-- [ ] T033 [P] Run `test/equivalence.exe --kt1` with whole-chunk checks (`--whole-chunks 2`) on every GPU available, and record the command and result in `specs/002-kt1-vanity-hasher/benchmarks.md`.
-- [ ] T034 [P] Add a "KT1 addresses for protocol-originated contracts" section to `README.md`. It explains:
+- [X] T031 Run `octez-vanity-gpu --bench 10 proto_to_hash.txt` (or a `mkdump` dump of each layout case) before and after the feature on the reference GPU, and record both in `specs/002-kt1-vanity-hasher/benchmarks.md`. The protocol rate must match the 001 record in `README.md` within noise (FR-012).
+- [X] T032 Run `octez-vanity-kt1 --bench 10` with the CLST text, and with texts of 113, 117, 124 and 144 bytes (cases C, `Kernel_b`, `Host_penultimate`, A with two blocks), and time `--max-matches 1` searches for 5- and 7-character case-insensitive names (five runs each). Record the results in `specs/002-kt1-vanity-hasher/benchmarks.md`. Check SC-003 (≥ 2·10^9/s, case A) and SC-004 (5 characters < 5 s; 7 characters < 2 min on average). If SC-003 fails, try the launch-geometry options of `specs/001-gpu-protocol-hasher/gpu-optimization.md` before changing the kernel.
+- [X] T033 [P] Run `test/equivalence.exe --kt1` with whole-chunk checks (`--whole-chunks 2`) on every GPU available, and record the command and result in `specs/002-kt1-vanity-hasher/benchmarks.md`.
+- [X] T034 [P] Add a "KT1 addresses for protocol-originated contracts" section to `README.md`. It explains:
   - the address formula and what CLST, liquidity baking and bootstrap contracts use;
   - a step-by-step guide: search with `--text "$CLST"` (quote the trailing space), check with `--verify`, paste the literal into `init_storage.ml`, confirm with the mockup RPC;
   - the 4th-character range and why;
   - expected times;
   - the options table, with a link to `specs/002-kt1-vanity-hasher/contracts/cli.md`.
-- [ ] T035 [P] Update the `doc` and `description` fields of `octez-vanity-gpu.opam.template` and `dune-project`, if they describe the package as protocol-only, to mention the KT1 executable. Regenerate the `.opam` file with `dune build`.
+- [X] T035 [P] Update the `doc` and `description` fields of `octez-vanity-gpu.opam.template` and `dune-project`, if they describe the package as protocol-only, to mention the KT1 executable. Regenerate the `.opam` file with `dune build`.
 - [X] T036 Confirm the CLST address against the protocol (quickstart scenario 5). In a tezos checkout, create a mockup with `native_contracts_enable: true` and query `/chains/main/blocks/head/context/stez/contract_hash`. If it equals `KT1WCsbJx996ebZfutAitHYsZ8FUZFsTdaD7`, remove the "unconfirmed" comments in `test/vectors/kt1.txt`, `test/cli/kt1_verify.t` and these conventions. If it differs, stop and investigate research R1 before anything else.
 - [ ] T037 Run quickstart scenario 6 end to end: take a found seed for a short name, put it in `init_storage.ml` in a tezos worktree, rebuild, query the RPC, and check that the address is the printed one. Record the commands and the result in `specs/002-kt1-vanity-hasher/benchmarks.md` (section "Protocol check"). Do not commit to the tezos checkout.
-- [ ] T038 Run every quickstart scenario (1–8) and fix any deviation. Run `dune build @fmt` if ocamlformat is configured. Check that `git diff` shows no change to existing `test/cli/*.t` files.
+  - **Not done (2026-12-09)**: it needs an `octez-client` rebuilt from a tezos worktree with the changed seed (about 20 GB of build and a long compilation), and the main tezos checkout has local changes. T036 already checks, with the protocol's RPC, the formula on the current seed; changing the seed only changes the input of `Operation_hash.hash_string`. Waiting for the user's decision.
+- [X] T038 Run every quickstart scenario (1–8) and fix any deviation. Run `dune build @fmt` if ocamlformat is configured. Check that `git diff` shows no change to existing `test/cli/*.t` files.
+  - Done 2026-12-09: scenarios 1–5, 7 and 8 pass, through the cram tests, `equivalence.exe --kt1`, the mockup RPC and the benchmarks in `benchmarks.md`; scenario 6 is T037. `dune build @fmt` cannot run: ocamlformat is not installed in the switch. Every cram test passes with `--force --cache=disabled`; no existing `.t` file changed.
 
 ---
 
