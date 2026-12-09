@@ -3,7 +3,11 @@
 
    mkdump <F in 1..128> <seed> <out>     dump whose final Blake2b block has F bytes
    mkdump --size <L> <seed> <out>        dump of exactly L bytes
-   mkdump --hash <dump> <16 digits>      protocol hash of the dump with that nonce *)
+   mkdump --hash <dump> <16 digits>      protocol hash of the dump with that nonce
+   mkdump --kt1-address <seed> <index>   KT1 address of a protocol-originated
+                                         contract (feature 002)
+   mkdump --kt1-check <file> <index>     for each "<address> <digits> <literal>"
+                                         line of file: "ok", or what differs *)
 
 let line = "(* Vanity nonce: 0000000000000000 *)\n"
 
@@ -65,9 +69,42 @@ let hash path nonce =
   let sha s = Digestif.SHA256.(to_raw_string (digest_string s)) in
   b58 (payload ^ String.sub (sha (sha payload)) 0 4)
 
+module B20 = Digestif.Make_BLAKE2B (struct
+  let digest_size = 20
+end)
+
+let kt1_address seed index =
+  let op = B2.(to_raw_string (digest_string seed)) in
+  let i = Bytes.create 4 in
+  Bytes.set_int32_be i 0 (Int32.of_int index) ;
+  let d = B20.(to_raw_string (digest_string (op ^ Bytes.to_string i))) in
+  let payload = "\002\090\121" ^ d in
+  let sha s = Digestif.SHA256.(to_raw_string (digest_string s)) in
+  b58 (payload ^ String.sub (sha (sha payload)) 0 4)
+
+let kt1_check path index =
+  let ic = open_in_bin path in
+  (try
+     while true do
+       let l = input_line ic in
+       match Scanf.sscanf l "%s %s %S%!" (fun a d s -> (a, d, s)) with
+       | exception _ -> Printf.printf "unparsable: %S\n" l
+       | a, d, s ->
+           let n = String.length s in
+           let a' = kt1_address s index in
+           if a <> a' then Printf.printf "address: printed %s, computed %s\n" a a'
+           else if n < 16 || String.sub s (n - 16) 16 <> d then
+             Printf.printf "digits %s are not the end of the seed\n" d
+           else print_endline "ok"
+     done
+   with End_of_file -> ()) ;
+  close_in ic
+
 let () =
   match Array.to_list Sys.argv |> List.tl with
   | ["--hash"; path; nonce] -> print_endline (hash path nonce)
+  | ["--kt1-address"; seed; index] -> print_endline (kt1_address seed (int_of_string index))
+  | ["--kt1-check"; path; index] -> kt1_check path (int_of_string index)
   | ["--size"; len; seed; out] ->
       write_dump (int_of_string len) (int_of_string seed) out
   | [f; seed; out] ->

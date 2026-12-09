@@ -3,9 +3,7 @@
 open Octez_vanity
 open Cmdliner
 
-let error fmt = Printf.ksprintf (fun s -> prerr_endline ("error: " ^ s)) fmt
-
-let fail code fmt = Printf.ksprintf (fun s -> error "%s" s ; Error code) fmt
+let fail = Cli_common.fail
 
 let ( let* ) = Result.bind
 
@@ -24,42 +22,9 @@ let verify nonce = function
       | Error e -> fail 2 "%s" e)
   | _ -> fail 2 "usage: octez-vanity-gpu --verify NONCE DUMP"
 
-let range_of ~seed ~start ~count ~instance =
-  let n = Nonce_space.n_chunks in
-  let* first_chunk =
-    match start with
-    | Some s when s < 0 || s >= n -> fail 2 "--start %d: expected a chunk in [0, 10^8)" s
-    | Some s -> Ok s
-    | None -> Ok (match seed with Some s -> Nonce_space.start_of_seed s | None -> 0)
-  in
-  let* count =
-    match count with
-    | Some c when c < 1 || c > n -> fail 2 "--count %d: expected 1 to 10^8 chunks" c
-    | Some c -> Ok c
-    | None -> Ok n
-  in
-  let range = {Nonce_space.first_chunk; count} in
-  match instance with
-  | None -> Ok range
-  | Some s -> (
-      match Nonce_space.parse_instance s with
-      | Ok (i, k) -> Ok (Nonce_space.slice range ~instance:i ~of_:k)
-      | Error e -> fail 2 "%s" e)
+let range_of = Cli_common.range_of
 
-let select_devices ~cpu ~device =
-  if cpu then Ok [(-1, Device_search.cpu_device ())]
-  else
-    match device with
-    | [] -> (
-        match Device_search.best_gpu () with Ok d -> Ok [(-1, d)] | Error e -> fail 3 "%s" e)
-    | specs ->
-        List.fold_left
-          (fun acc spec ->
-            let* acc = acc in
-            match Device_search.select spec with
-            | Ok l -> Ok (acc @ List.filter (fun (i, _) -> not (List.mem_assoc i acc)) l)
-            | Error e -> fail 3 "%s" e)
-          (Ok []) specs
+let select_devices = Cli_common.select_devices
 
 let bench seconds ~cpu ~device = function
   | [dump] ->
@@ -81,7 +46,7 @@ let bench seconds ~cpu ~device = function
       in
       List.iter
         (fun (fw, name, rate) -> Printf.printf "%s %s %.0f\n%!" fw name rate)
-        (Bench.run ~dump ~seconds devices) ;
+        (Bench.run ~prepare:(Bench.protocol dump) ~seconds devices) ;
       Ok 0
   | _ -> fail 2 "usage: octez-vanity-gpu --bench SECONDS DUMP"
 
@@ -90,9 +55,8 @@ let search ~case_sensitive ~cpu ~max_matches ~timeout ~device ~start ~count ~ins
     match args with
     | [dump; name] -> Ok (dump, name, None)
     | [dump; name; seed] -> (
-        match int_of_string_opt seed with
-        | Some s when s >= 0 -> Ok (dump, name, Some s)
-        | _ -> fail 2 "SEED %S: expected a non-negative integer" seed)
+        let* s = Cli_common.parse_seed seed in
+        Ok (dump, name, Some s))
     | _ -> fail 2 "usage: octez-vanity-gpu [OPTIONS] DUMP NAME [SEED]"
   in
   let case_mode = if case_sensitive then Target.Sensitive else Target.Insensitive in
@@ -104,8 +68,9 @@ let search ~case_sensitive ~cpu ~max_matches ~timeout ~device ~start ~count ~ins
   | [(_, device)] ->
       Search.install_signal_handlers () ;
       let o =
-        Search.run ?max_matches ?timeout ?progress ~dump:dump_t ~target ~device ~range
-          ~out:stdout ~err:stderr ()
+        Search.run ?max_matches ?timeout ?progress
+          ~problem:(Search.protocol_problem ~dump:dump_t ~target ~device)
+          ~range ~out:stdout ~err:stderr ()
       in
       Ok (Search.exit_code o.reason)
   | devices ->
@@ -120,9 +85,7 @@ let search ~case_sensitive ~cpu ~max_matches ~timeout ~device ~start ~count ~ins
       Ok
         (Multi_device.run ~exe:Sys.executable_name ~common_args ~devices ~range ~max_matches)
 
-let list_devices () =
-  List.iter (fun (i, fw, name) -> Printf.printf "%d %s %s\n" i fw name) (Device_search.list_devices ()) ;
-  Ok 0
+let list_devices = Cli_common.list_devices
 
 let main args verify_nonce bench_seconds case_sensitive cpu max_matches timeout list device start
     count instance progress =

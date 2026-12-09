@@ -129,26 +129,26 @@ description: "Task list for the GPU vanity search for protocol-originated KT1 ad
 
 ### Tests (write first, must fail)
 
-- [ ] T014 [P] [US1] In `test/unit/test_target.ml`, add KT1 cases:
+- [X] T014 [P] [US1] In `test/unit/test_target.ml`, add KT1 cases:
   - protocol regression: for the names `a`, `pa`, `tezos`, `PARIS` (sensitive) and `zzzzzzzzz` (sensitive), `Target.make ~kind:Protocol` gives exactly the interval arrays the current code gives (record them once, before the change, as literals in the test);
   - KT1 soundness, QCheck with 2000 random 20-byte digests and random names of 1 to 4 characters: if `Target.matches t (address of D)` then `Target.in_intervals t (Target.key Contract D)`;
   - KT1 refusals: `zz` sensitive, `z` sensitive and `zz` insensitive are refused with exactly the message of contracts/cli.md ("the 4th character of a KT1 address is one of 8-9, A-H, J-N, P-X; 'z' cannot appear there"); `clst`, `x`, `8` (insensitive) are accepted;
   - `Target.reachable Contract` is the string `"89ABCDEFGHJKLMNPQRSTUVWX"`;
   - the name is matched at position 3: `Target.matches` on `"KT1Clst…"` with name `clst` is true, and on `"KT1xClst…"` it is false.
-- [ ] T015 [P] [US1] In `test/equivalence.ml`, add a `--kt1` mode. For each of the six seed lengths of the conventions (text of random printable bytes, fixed seed), indices 0 and 2147483647, target `ab` (insensitive), and every available backend:
+- [X] T015 [P] [US1] In `test/equivalence.ml`, add a `--kt1` mode. For each of the six seed lengths of the conventions (text of random printable bytes, fixed seed), indices 0 and 2147483647, target `ab` (insensitive), and every available backend:
   - run `Device_search.run_chunk ~nthreads:20000` on chunk 7;
   - compare its hits with a host reference that computes, for every nonce of those threads, `Target.key Contract (Kt1_hash.contract_digest …)` and tests `Target.in_intervals`;
   - fail on any difference, and on any hit whose `address_reference` does not satisfy `Target.matches` when the reference says it should.
 
   Add the mode to the `test/dune` rule that runs equivalence, if there is one; otherwise document the command in the file header.
-- [ ] T016 [P] [US1] Create `test/cli/kt1_search.t`, on the CPU backend (`--cpu`), with `--text 'test seed '`:
+- [X] T016 [P] [US1] Create `test/cli/kt1_search.t`, on the CPU backend (`--cpu`), with `--text 'test seed '`:
   - `octez-vanity-kt1 --cpu --text 'test seed ' a --start 0 --count 1 --max-matches 3` prints 3 lines; for each line, a small check (add a `mkdump --kt1-address SEED INDEX` mode to `test/support/mkdump.ml`, using digestif independently) confirms that the address is the one of the literal's seed, that it starts with `KT1A` or `KT1a`, and that the digits field equals the literal's last 16 characters;
   - stderr's last line matches `stopped reason=max-matches …`;
   - refused targets `zz` (`--case-sensitive`) and `0abc` exit 2 with the messages of contracts/cli.md and print nothing on stdout.
 
 ### Implementation
 
-- [ ] T017 [US1] Generalise `src/target.ml`/`.mli` with an address kind (research R4, R5; data-model "Address kind"):
+- [X] T017 [US1] Generalise `src/target.ml`/`.mli` with an address kind (research R4, R5; data-model "Address kind"):
   - `type kind = Protocol | Contract`, and `make : ?case_mode:case_mode -> ?kind:kind -> string -> (t, string) result` with default `Protocol`;
   - per kind: version bytes, payload length (32 / 20), encoded length (51 / 36), name position (2 / 3), key function (`Protocol`: the current `top64`; `Contract`: `be64(D[0..7]) xor 0x8000000000000000`), and key space (2^48 / 2^64);
   - `key : kind -> string -> int64` takes a digest;
@@ -159,13 +159,13 @@ description: "Task list for the GPU vanity search for protocol-originated KT1 ad
   - `expected_rate = key_space / covered`.
 
   Keep `top64` exported for 001 callers. T014 must pass, including the protocol regression.
-- [ ] T018 [US1] Extend `gen/gen_kernel.ml` to emit `search_kt1_a`, `search_kt1_b` and `search_kt1_c` after the existing three kernels, which must stay byte-identical (diff the generated `_build/default/src/kernels.ml` before and after for the first three kernels). Each KT1 kernel:
+- [X] T018 [US1] Extend `gen/gen_kernel.ml` to emit `search_kt1_a`, `search_kt1_b` and `search_kt1_c` after the existing three kernels, which must stay byte-identical (diff the generated `_build/default/src/kernels.ml` before and after for the first three kernels). Each KT1 kernel:
   - has the 001 parameters plus `(h2 : int64 vector)` (16 words: stage-2 chaining value 0–7, stage-2 `v8…v15` 8–15) and `(idx : int64)` (the index word), inserted before `hit_count`;
   - computes the seed's final compression with `~outs:[0;1;2;3]`;
   - runs `compress` with `hin` = `h2.(0..7)` read once before the loop, `vin` = `h2.(8..15)`, and `m` = `[|"f_0";"f_1";"f_2";"f_3";"idx";"0L" × 11|]` (the stage-1 outputs; use a distinct tag such as `"c"` for stage 2), with `~outs:[0]`;
   - filters on `key = bswap64(c_0) xor 0x8000000000000000` (byte swap written with shifts and masks). The sign-bit constant and the stage-2 chaining value may be literals once T005 is done; otherwise they go through `h2`. Pick one form and keep the `h2` argument either way, so that the host code does not depend on the Sarek version;
   - uses the same interval search and hit recording as `filter_and_record`. Factor that function by taking the key expression as a parameter, without changing the code it emits for the 001 kernels.
-- [ ] T019 [US1] Extend `src/device_search.ml`/`.mli`:
+- [X] T019 [US1] Extend `src/device_search.ml`/`.mli`:
   - `type family = Protocol | Kt1 of int` (the index);
   - `prepare : ?family:family -> device -> Layout.t -> Target.t -> ctx`, with default `Protocol`;
   - keep a compatibility wrapper `prepare_dump : device -> Dump.t -> Target.t -> ctx`, or update the callers;
@@ -173,12 +173,12 @@ description: "Task list for the GPU vanity search for protocol-originated KT1 ad
   - read the `vinit` length and `t0` from the layout (`final_block_offset`, `length`) as today.
 
   T015 must pass on Native and on every GPU present.
-- [ ] T020 [US1] Refactor `src/search.ml`/`.mli` around a problem record (research R9; data-model "Search problem"): `type problem = {describe : out_channel -> prefix:string -> unit; ctx : Device_search.ctx; target : Target.t; confirm : int64 -> string option}`. `run` takes `~problem` instead of `~dump ~target`. The loop, stop conditions, rate report, progress and `stopped` line stay as they are. Add `protocol_problem : dump:Dump.t -> target:Target.t -> device:Device_search.device -> problem`, which reproduces today's start-up lines and `<hash> <digits>` output exactly. Update `bin/main.ml` to use it. The 001 cram tests must pass unchanged.
-- [ ] T021 [US1] Add `Search.kt1_problem : seed:Seed.t -> index:int -> target:Target.t -> device:Device_search.device -> problem`:
+- [X] T020 [US1] Refactor `src/search.ml`/`.mli` around a problem record (research R9; data-model "Search problem"): `type problem = {describe : out_channel -> prefix:string -> unit; ctx : Device_search.ctx; target : Target.t; confirm : int64 -> string option}`. `run` takes `~problem` instead of `~dump ~target`. The loop, stop conditions, rate report, progress and `stopped` line stay as they are. Add `protocol_problem : dump:Dump.t -> target:Target.t -> device:Device_search.device -> problem`, which reproduces today's start-up lines and `<hash> <digits>` output exactly. Update `bin/main.ml` to use it. The 001 cram tests must pass unchanged.
+- [X] T021 [US1] Add `Search.kt1_problem : seed:Seed.t -> index:int -> target:Target.t -> device:Device_search.device -> problem`:
   - `describe` prints the device, then `seed: text <n> bytes, seed <L> bytes, <k> block(s), layout case <X>`, then `index: <i>`, then the target line as in 001;
   - when `Seed.blocks > 1`, it prints `warning: the seed spans <k> Blake2b blocks; each candidate costs <c> compressions instead of 2`;
   - `confirm n` computes `Kt1_hash.address ~seed:(Seed.bytes seed n) ~index`, checks `Target.matches`, and returns `Some (address ^ " " ^ digits ^ " " ^ Seed.literal seed_bytes)`.
-- [ ] T022 [US1] Implement the search mode of `bin/kt1_main.ml` with cmdliner, as in contracts/cli.md:
+- [X] T022 [US1] Implement the search mode of `bin/kt1_main.ml` with cmdliner, as in contracts/cli.md:
   - positional `NAME [SEED]`;
   - options `--text`, `--index`, `--case-sensitive`, `--start`, `--count`, `--instance`, `--device`, `--cpu`, `--list-devices`, `--max-matches`, `--timeout` and `--progress`;
   - validate `--index` with `Kt1_hash.valid_index` (message "--index <n>: expected an integer in [0, 2147483647]", exit 2);
@@ -234,7 +234,7 @@ description: "Task list for the GPU vanity search for protocol-originated KT1 ad
 ### Implementation
 
 - [ ] T029 [US3] In `bin/kt1_main.ml`, for several selected devices, call `Multi_device.run ~exe:Sys.executable_name` with `common_args` that include `NAME`, `--text TEXT`, `--index N` and every option forwarded by `bin/main.ml`. Check that `--text` containing spaces, quotes or a leading `-` is passed as one argument: use the `--text=VALUE` form.
-- [ ] T030 [US3] Generalise `src/bench.ml`/`.mli` to take a function `device -> Device_search.ctx` (or a problem builder) instead of a dump. Keep `octez-vanity-gpu --bench` output identical (its cram test, if any, passes unchanged). Add `--bench SECONDS` to `bin/kt1_main.ml`, defaulting `--text` to 101 `x` bytes when not given (contracts/cli.md), and printing `<framework> <device name> <candidates/s>` per device.
+- [X] T030 [US3] Generalise `src/bench.ml`/`.mli` to take a function `device -> Device_search.ctx` (or a problem builder) instead of a dump. Keep `octez-vanity-gpu --bench` output identical (its cram test, if any, passes unchanged). Add `--bench SECONDS` to `bin/kt1_main.ml`, defaulting `--text` to 101 `x` bytes when not given (contracts/cli.md), and printing `<framework> <device name> <candidates/s>` per device.
 
 **Checkpoint**: T026–T028 pass; quickstart scenario 4 holds on a GPU and with `--device all-gpus` when several GPUs are present.
 

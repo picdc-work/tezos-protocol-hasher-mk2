@@ -31,20 +31,78 @@ let human_duration s =
 let case_mode_name t =
   match Target.case_mode t with Target.Insensitive -> "case-insensitive" | Sensitive -> "case-sensitive"
 
-let run ?max_matches ?timeout ?progress ?label ~dump ~target ~device ~range ~out ~err () =
+type problem = {
+  device : Device_search.device;
+  describe : (string -> unit) -> unit;
+  target : Target.t;
+  prepare : unit -> Device_search.ctx;
+  confirm : int64 -> string option;
+}
+
+let protocol_problem ~dump ~target ~device =
+  {
+    device;
+    describe =
+      (fun line ->
+        line
+          (Printf.sprintf "dump: %s, %d bytes, layout case %s (final block %d bytes)"
+             dump.Dump.path dump.length (Dump.case_name dump.layout_case)
+             dump.final_block_length));
+    target;
+    prepare = (fun () -> Device_search.prepare device dump.Dump.layout target);
+    confirm =
+      (fun n ->
+        let hash = Protocol_hash.of_digest (Dump.digest dump n) in
+        if Target.matches target hash then Some (hash ^ " " ^ Nonce_space.text n) else None);
+  }
+
+let kt1_problem ~seed ~index ~target ~device =
+  let layout = seed.Seed.layout in
+  let blocks = Seed.blocks seed in
+  {
+    device;
+    describe =
+      (fun line ->
+        line
+          (Printf.sprintf "seed: text %d bytes, seed %d bytes, %d block(s), layout case %s"
+             (String.length seed.text) layout.Layout.length blocks
+             (Layout.case_name layout.layout_case)) ;
+        if blocks > 1 then
+          line
+            (Printf.sprintf
+               "warning: the seed spans %d Blake2b blocks; each candidate costs %s compressions \
+                instead of 2"
+               blocks
+               (match layout.layout_case with
+               | Layout.C -> "3"
+               | Layout.B when not (Layout.thread_digits_in_final_block layout) -> "2 (plus 1 per thread)"
+               | _ -> "2 (plus 1 per chunk on the host)")) ;
+        line (Printf.sprintf "index: %d" index));
+    target;
+    prepare = (fun () -> Device_search.prepare ~family:(Device_search.Kt1 index) device layout target);
+    confirm =
+      (fun n ->
+        let s = Seed.bytes seed n in
+        let address = Kt1_hash.address ~seed:s ~index in
+        if Target.matches target address then
+          Some (address ^ " " ^ Nonce_space.text n ^ " " ^ Seed.literal s)
+        else None);
+  }
+
+let run ?max_matches ?timeout ?progress ?label ~problem ~range ~out ~err () =
   let prefix = match label with Some l -> l ^ " " | None -> "" in
+  let target = problem.target and device = problem.device in
   let rate_per_match = Target.expected_rate target in
   Printf.fprintf err "%sdevice: %s (%s)\n" prefix (Device_search.name device)
     (Device_search.framework device) ;
-  Printf.fprintf err "%sdump: %s, %d bytes, layout case %s (final block %d bytes)\n" prefix
-    dump.Dump.path dump.length (Dump.case_name dump.layout_case) dump.final_block_length ;
+  problem.describe (fun l -> Printf.fprintf err "%s%s\n" prefix l) ;
   Printf.fprintf err "%starget: %S, %s, %d prefilter interval(s), ~%.3g candidates per match\n%!"
     prefix (Target.name target) (case_mode_name target)
     (Array.length (Target.intervals target)) rate_per_match ;
   if String.length (Target.name target) < 3 then
     Printf.fprintf err "%swarning: target shorter than 3 characters, expect a very large output\n%!" prefix ;
-  let ctx = Device_search.prepare device dump target in
-  Printf.fprintf err "%skernel: %s\n%!" prefix (Device_search.mode_name (Device_search.mode ctx)) ;
+  let ctx = problem.prepare () in
+  Printf.fprintf err "%skernel: %s\n%!" prefix (Device_search.describe ctx) ;
   let t0 = Unix.gettimeofday () in
   let tested = ref 0 and matches = ref 0 and covered = ref 0 in
   let last_progress = ref t0 and tested_at_last = ref 0 in
@@ -77,16 +135,15 @@ let run ?max_matches ?timeout ?progress ?label ~dump ~target ~device ~range ~out
          let launch_time = Unix.gettimeofday () -. t_launch in
          List.iter
            (fun n ->
-             if !reason = None then begin
-               let hash = Protocol_hash.of_digest (Dump.digest dump n) in
-               if Target.matches target hash then begin
-                 Printf.fprintf out "%s %s\n%!" hash (Nonce_space.text n) ;
-                 incr matches ;
-                 match max_matches with
-                 | Some k when !matches >= k -> stop Max_matches
-                 | _ -> ()
-               end
-             end)
+             if !reason = None then
+               match problem.confirm n with
+               | Some line ->
+                   Printf.fprintf out "%s\n%!" line ;
+                   incr matches ;
+                   (match max_matches with
+                   | Some k when !matches >= k -> stop Max_matches
+                   | _ -> ())
+               | None -> ())
            hits ;
          if !reason = None then begin
            incr covered ;

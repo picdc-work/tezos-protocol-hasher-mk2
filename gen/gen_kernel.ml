@@ -97,7 +97,7 @@ let words ind ~name ~first ~loop =
 
 let names fmt n = Array.init n (Printf.sprintf fmt)
 
-let header name =
+let header ?(kt1 = false) name =
   p
     {|
 let %s =
@@ -105,7 +105,7 @@ let %s =
     fun (h : int64 vector) (vinit : int64 vector) (tmpl : int64 vector)
         (mida : int64 vector) (midb : int64 vector) (wa : int32)
         (wl1 : int32) (sl1 : int64) (wl2 : int32) (sl2 : int64)
-        (lo : int64 vector) (hi : int64 vector) (nint : int32)
+        (lo : int64 vector) (hi : int64 vector) (nint : int32)%s
         (hit_count : int32 vector) (hit_thread : int32 vector)
         (hit_loop : int32 vector) (cap : int32) (first_thread : int32)
         (nthreads : int32) ->
@@ -116,10 +116,20 @@ let %s =
         let ma = mida.(th) in
         let mb = midb.(th) in
 |}
-    name ;
+    name
+    (if kt1 then "\n        (cst2 : int64 vector) (idx : int64)" else "") ;
   for i = 0 to 7 do
     p "        let h%d = h.(%dl) in\n" i i
   done ;
+  if kt1 then begin
+    (* stage 2 (contract hash): chaining value and v8..v15 *)
+    for i = 0 to 7 do
+      p "        let hh%d = cst2.(%dl) in\n" i i
+    done ;
+    for i = 0 to 7 do
+      p "        let hv%d = cst2.(%dl) in\n" i (i + 8)
+    done
+  end ;
   for i = 0 to 7 do
     p "        let ip%d = vinit.(%dl) in\n" i i
   done ;
@@ -142,20 +152,44 @@ let loop_open ind =
   p "%s    let p1 = c1 lsl sl1 in\n" ind ;
   p "%s    let p2 = c2 lsl sl2 in\n" ind
 
-let filter_and_record ind ~out0 =
+(* Protocol key: top64 = 0x02aa ‖ digest[0..5] (feature 001). *)
+let protocol_key out0 =
+  [
+    "let x = " ^ out0 ^ " in";
+    "let top =";
+    "  0x02aa000000000000L";
+    "  lor ((x land 255L) lsl 40L)";
+    "  lor (((x lsr 8L) land 255L) lsl 32L)";
+    "  lor (((x lsr 16L) land 255L) lsl 24L)";
+    "  lor (((x lsr 24L) land 255L) lsl 16L)";
+    "  lor (((x lsr 32L) land 255L) lsl 8L)";
+    "  lor ((x lsr 40L) land 255L)";
+    "in";
+  ]
+
+(* KT1 key: be64(digest[0..7]) xor 2^63 (feature 002, research R4).
+   The digest's first 8 bytes are the little-endian word [out0]. *)
+let contract_key out0 =
+  [
+    "let x = " ^ out0 ^ " in";
+    "let top =";
+    "  (((x land 255L) lsl 56L)";
+    "  lor (((x lsr 8L) land 255L) lsl 48L)";
+    "  lor (((x lsr 16L) land 255L) lsl 40L)";
+    "  lor (((x lsr 24L) land 255L) lsl 32L)";
+    "  lor (((x lsr 32L) land 255L) lsl 24L)";
+    "  lor (((x lsr 40L) land 255L) lsl 16L)";
+    "  lor (((x lsr 48L) land 255L) lsl 8L)";
+    "  lor ((x lsr 56L) land 255L))";
+    "  lxor 0x8000000000000000L";
+    "in";
+  ]
+
+let filter_and_record ?(key = protocol_key) ind ~out0 =
   List.iter
     (fun l -> p "%s%s\n" ind l)
-    [
-      "let x = " ^ out0 ^ " in";
-      "let top =";
-      "  0x02aa000000000000L";
-      "  lor ((x land 255L) lsl 40L)";
-      "  lor (((x lsr 8L) land 255L) lsl 32L)";
-      "  lor (((x lsr 16L) land 255L) lsl 24L)";
-      "  lor (((x lsr 24L) land 255L) lsl 16L)";
-      "  lor (((x lsr 32L) land 255L) lsl 8L)";
-      "  lor ((x lsr 40L) land 255L)";
-      "in";
+    (key out0
+    @ [
       "let l = mut 0l in";
       "let r = mut nint in";
       "while l < r do";
@@ -172,7 +206,7 @@ let filter_and_record ind ~out0 =
       "    end";
       "  end";
       "end ;";
-    ]
+    ])
 
 let loop_close ind =
   p "%s    c2 := c2 + 1L\n" ind ;
@@ -232,9 +266,64 @@ let kernel_c () =
   loop_close ind ;
   footer ()
 
+(* --- KT1 kernels (feature 002, research R3) ---
+   After the seed's final compression (digest words f_0..f_3), one
+   Blake2b-160 compression of the 36-byte origination nonce: message
+   f_0..f_3, the index word, eleven zero words; chaining value hh, v8..v15
+   hv (t0 = 36, last block), both from the cst2 vector. *)
+
+let stage2 ind =
+  let m = Array.append [|"f_0"; "f_1"; "f_2"; "f_3"; "idx"|] (Array.make 11 "0L") in
+  compress ind ~tag:"k" ~hin:(names "hh%d" 8) ~vin:(names "hv%d" 8) ~m ~outs:[0] ;
+  filter_and_record ~key:contract_key ind ~out0:"k_0"
+
+let kernel_kt1_a () =
+  header ~kt1:true "search_kt1_a" ;
+  let ind = "        " in
+  loop_open ind ;
+  let ind' = ind ^ "    " in
+  words ind' ~name:"m" ~first:16 ~loop:true ;
+  compress ind' ~tag:"f" ~hin:hs ~vin:ifs ~m:(names "m%d" 16) ~outs:[0; 1; 2; 3] ;
+  stage2 ind' ;
+  loop_close ind ;
+  footer ()
+
+let kernel_kt1_b () =
+  header ~kt1:true "search_kt1_b" ;
+  let ind = "        " in
+  words ind ~name:"q" ~first:0 ~loop:false ;
+  compress ind ~tag:"s" ~hin:hs ~vin:ips ~m:(names "q%d" 16)
+    ~outs:[0; 1; 2; 3; 4; 5; 6; 7] ;
+  loop_open ind ;
+  let ind' = ind ^ "    " in
+  words ind' ~name:"m" ~first:16 ~loop:true ;
+  compress ind' ~tag:"f" ~hin:(names "s_%d" 8) ~vin:ifs ~m:(names "m%d" 16)
+    ~outs:[0; 1; 2; 3] ;
+  stage2 ind' ;
+  loop_close ind ;
+  footer ()
+
+let kernel_kt1_c () =
+  header ~kt1:true "search_kt1_c" ;
+  let ind = "        " in
+  loop_open ind ;
+  let ind' = ind ^ "    " in
+  words ind' ~name:"q" ~first:0 ~loop:true ;
+  compress ind' ~tag:"s" ~hin:hs ~vin:ips ~m:(names "q%d" 16)
+    ~outs:[0; 1; 2; 3; 4; 5; 6; 7] ;
+  words ind' ~name:"m" ~first:16 ~loop:true ;
+  compress ind' ~tag:"f" ~hin:(names "s_%d" 8) ~vin:ifs ~m:(names "m%d" 16)
+    ~outs:[0; 1; 2; 3] ;
+  stage2 ind' ;
+  loop_close ind ;
+  footer ()
+
 let () =
   p "(* GENERATED by gen/gen_kernel.ml -- do not edit. *)\n[@@@warning \"-26-27\"]\n" ;
   kernel_a () ;
   kernel_b () ;
   kernel_c () ;
+  kernel_kt1_a () ;
+  kernel_kt1_b () ;
+  kernel_kt1_c () ;
   print_string (Buffer.contents buf)
