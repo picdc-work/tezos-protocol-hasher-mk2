@@ -223,17 +223,17 @@ description: "Task list for the GPU vanity search for protocol-originated KT1 ad
 
 ### Tests (write first, must fail)
 
-- [ ] T026 [P] [US3] Create `test/cli/kt1_ranges.t`, on `--cpu` with `--text 'range test '` and target `a`:
+- [X] T026 [P] [US3] Create `test/cli/kt1_ranges.t`, on `--cpu` with `--text 'range test '` and target `a`:
   - `--start 3 --count 2` equals the union of `--start 3 --count 1` and `--start 4 --count 1` (sorted);
   - `--instance 0/2` and `--instance 1/2` over `--start 0 --count 4` give the union of the full run;
   - a run with `--count 3 --timeout 0.000001` reports a `next_chunk`, and resuming from it covers the rest with no duplicates;
   - each `stopped` line has the 001 format.
-- [ ] T027 [P] [US3] In `test/cli/kt1_search.t`, add `--index 5` and `--index 2147483647` runs. Every printed address equals `mkdump --kt1-address <seed> <index>` for that index, and differs from the index-0 address of the same seed.
-- [ ] T028 [P] [US3] Create `test/cli/kt1_devices.t`, modelled on `test/cli/supervisor.t` and `devices.t`, using the existing `supervisor-probe` helper. When several devices are given, the worker command lines include `--text`, `--index`, `--case-sensitive`, `--timeout`, `--max-matches` and `--progress` as given, plus the per-device `--device/--start/--count`.
+- [X] T027 [P] [US3] In `test/cli/kt1_search.t`, add `--index 5` and `--index 2147483647` runs. Every printed address equals `mkdump --kt1-address <seed> <index>` for that index, and differs from the index-0 address of the same seed.
+- [X] T028 [P] [US3] Create `test/cli/kt1_devices.t`, modelled on `test/cli/supervisor.t` and `devices.t`, using the existing `supervisor-probe` helper. When several devices are given, the worker command lines include `--text`, `--index`, `--case-sensitive`, `--timeout`, `--max-matches` and `--progress` as given, plus the per-device `--device/--start/--count`.
 
 ### Implementation
 
-- [ ] T029 [US3] In `bin/kt1_main.ml`, for several selected devices, call `Multi_device.run ~exe:Sys.executable_name` with `common_args` that include `NAME`, `--text TEXT`, `--index N` and every option forwarded by `bin/main.ml`. Check that `--text` containing spaces, quotes or a leading `-` is passed as one argument: use the `--text=VALUE` form.
+- [X] T029 [US3] In `bin/kt1_main.ml`, for several selected devices, call `Multi_device.run ~exe:Sys.executable_name` with `common_args` that include `NAME`, `--text TEXT`, `--index N` and every option forwarded by `bin/main.ml`. Check that `--text` containing spaces, quotes or a leading `-` is passed as one argument: use the `--text=VALUE` form.
 - [X] T030 [US3] Generalise `src/bench.ml`/`.mli` to take a function `device -> Device_search.ctx` (or a problem builder) instead of a dump. Keep `octez-vanity-gpu --bench` output identical (its cram test, if any, passes unchanged). Add `--bench SECONDS` to `bin/kt1_main.ml`, defaulting `--text` to 101 `x` bytes when not given (contracts/cli.md), and printing `<framework> <device name> <candidates/s>` per device.
 
 **Checkpoint**: T026–T028 pass; quickstart scenario 4 holds on a GPU and with `--device all-gpus` when several GPUs are present.

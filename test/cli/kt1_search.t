@@ -38,3 +38,16 @@ Every printed match gives the same address through --verify.
   same
   same
   same
+
+The index selects another contract of the same seed.
+
+  $ octez-vanity-kt1 --cpu --text 'test seed ' a --index 5 --start 0 --count 1 --max-matches 2 > i5.txt 2>/dev/null
+  $ mkdump --kt1-check i5.txt 5
+  ok
+  ok
+  $ octez-vanity-kt1 --cpu --text 'test seed ' a --index 2147483647 --start 0 --count 1 --max-matches 2 > imax.txt 2>/dev/null
+  $ mkdump --kt1-check imax.txt 2147483647
+  ok
+  ok
+  $ mkdump --kt1-check i5.txt 0 | grep -c '^address:'
+  2
