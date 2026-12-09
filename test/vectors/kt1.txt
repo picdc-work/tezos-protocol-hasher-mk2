@@ -1,0 +1,8 @@
+# <index> <KT1 address> <seed as an OCaml string literal>
+# Addresses of contracts originated by the protocol from Operation_hash.hash_string [seed].
+0 KT1TxqZ8QtKvLu3V3JH7Gx58n7Co8pgtpQU5 "Drip, drip, drip."
+0 KT1QuofAgnsWffHzLA7D78rxytJruGHDe7XG "Un festival de GADT."
+1 KT1CSKPf2jeLpMmrgKquN2bCjBTkAcAdRVDy "Un festival de GADT."
+2 KT1SLWhfqPtQq7f4zLomh8BNgDeprF9B6d2M "Un festival de GADT."
+# unconfirmed: check with quickstart scenario 5 (T036)
+0 KT1WCsbJx996ebZfutAitHYsZ8FUZFsTdaD7 "Once upon a time, the stars of the night sky guided fate, and this is a recollection of those times. "

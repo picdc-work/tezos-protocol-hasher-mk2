@@ -5,4 +5,8 @@
    (../support/supervisor_probe.exe as supervisor-probe))))
 
 (cram
- (deps %{bin:octez-vanity-gpu} %{bin:mkdump} %{bin:supervisor-probe}))
+ (deps
+  %{bin:octez-vanity-gpu}
+  %{bin:octez-vanity-kt1}
+  %{bin:mkdump}
+  %{bin:supervisor-probe}))

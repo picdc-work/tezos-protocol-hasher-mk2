@@ -43,9 +43,9 @@ description: "Task list for the GPU vanity search for protocol-originated KT1 ad
 
 **Purpose**: build stanzas and test data for the new executable, and the Sarek bump that removes the 64-bit literal workaround.
 
-- [ ] T001 Add the `octez-vanity-kt1` executable stanza to `bin/dune`: `(executable (name kt1_main) (public_name octez-vanity-kt1) (package octez-vanity-gpu) (modules kt1_main) (libraries octez_vanity cmdliner unix))`. Add `(modules main)` to the existing `main` stanza so that the two executables do not share modules. Create a placeholder `bin/kt1_main.ml` that prints usage to stderr and exits 2, so the build passes.
-- [ ] T002 [P] Create `test/vectors/kt1.txt`, one `<index> <address> <seed as OCaml literal>` per line, with the five ground-truth entries of the conventions. Precede the CLST line with a comment line `# unconfirmed: check with quickstart scenario 5 (T036)`. Add the file to the `deps` of `test/unit/dune`.
-- [ ] T003 [P] Add `%{bin:octez-vanity-kt1}` to the `deps` of the cram stanza in `test/cli/dune`.
+- [X] T001 Add the `octez-vanity-kt1` executable stanza to `bin/dune`: `(executable (name kt1_main) (public_name octez-vanity-kt1) (package octez-vanity-gpu) (modules kt1_main) (libraries octez_vanity cmdliner unix))`. Add `(modules main)` to the existing `main` stanza so that the two executables do not share modules. Create a placeholder `bin/kt1_main.ml` that prints usage to stderr and exits 2, so the build passes.
+- [X] T002 [P] Create `test/vectors/kt1.txt`, one `<index> <address> <seed as OCaml literal>` per line, with the five ground-truth entries of the conventions. Precede the CLST line with a comment line `# unconfirmed: check with quickstart scenario 5 (T036)`. Add the file to the `deps` of `test/unit/dune`.
+- [X] T003 [P] Add `%{bin:octez-vanity-kt1}` to the `deps` of the cram stanza in `test/cli/dune`.
 
 - [X] T004 Bump Sarek to release tag `20261205` (commit `30fc2448edf9e9c74f1a1827b3819352bccc0c26`, 157 commits after the pinned `d65ed53`). It already fixes 64-bit literals: upstream commit `75a290a4`, "fix(ppx,codegen): int64 kernel literals keep bit 63", makes `quote_int64` in `sarek/ppx/Sarek_quote_ir.ml` use `eint64` instead of going through `Int64.to_int`. Steps:
   - replace the commit in the four `pin-depends` entries (`spoc.dev`, `sarek.dev`, `sarek-cuda.dev`, `sarek-hip.dev`) of `octez-vanity-gpu.opam.template`;
@@ -72,36 +72,36 @@ description: "Task list for the GPU vanity search for protocol-originated KT1 ad
 
 ### Tests (write first, must fail)
 
-- [ ] T006 [P] Create `test/unit/test_kt1_hash.ml` and register it in `test/unit/test_unit.ml`:
+- [X] T006 [P] Create `test/unit/test_kt1_hash.ml` and register it in `test/unit/test_unit.ml`:
   - every line of `test/vectors/kt1.txt` gives its address with `Kt1_hash.address` and with `Kt1_hash.address_reference`;
   - QCheck (300 cases), random seeds of 0 to 300 bytes and random indices in `[0, 2^31)`: the two paths agree;
   - `Kt1_hash.operation_hash "Drip, drip, drip."` is a 51-character string that starts with `o`;
   - every computed address is 36 characters long and starts with `KT1`.
-- [ ] T007 [P] Create `test/unit/test_layout.ml` and register it:
+- [X] T007 [P] Create `test/unit/test_layout.ml` and register it:
   - for suffix 0 and the six seed lengths of the conventions, `Layout.make` gives the expected `layout_case` and mode;
   - for suffix 4, the case thresholds are F ≥ 20 and F ≥ 6, as in `Dump`;
   - `Layout.digest` equals digestif's Blake2b-256 of the bytes with the nonce written in, for random nonces and lengths 16…400.
-- [ ] T008 [P] Create `test/unit/test_seed.ml` and register it:
+- [X] T008 [P] Create `test/unit/test_seed.ml` and register it:
   - `Seed.bytes (Seed.make text) n = text ^ Printf.sprintf "%016Ld" n`;
   - `Seed.literal` round-trip: for random byte strings (including `"`, `\`, newlines and bytes ≥ 128), lexing the literal with `Scanf.sscanf lit "%S" Fun.id` gives back the bytes;
   - the CLST text gives a 117-byte seed in layout case A.
 
 ### Implementation
 
-- [ ] T009 In `src/blake2b.ml`/`.mli`, change `init` to `init : ?digest_size:int -> unit -> int64 array` (default 32), setting `h0 = iv0 xor (0x01010000 lor digest_size)`. Change `digest_of_state` to take `?digest_size` (default 32) and return that many bytes. Existing callers are unchanged.
-- [ ] T010 Create `src/layout.ml`/`.mli` from the layout part of `src/dump.ml`. It defines a private record `t` with the fields of the data-model's "Message layout" table (`data`, `length`, `digits_offset`, `suffix`, `final_block_length`, `final_block_offset`, `layout_case`, `base_offset`, `base_state`), plus:
+- [X] T009 In `src/blake2b.ml`/`.mli`, change `init` to `init : ?digest_size:int -> unit -> int64 array` (default 32), setting `h0 = iv0 xor (0x01010000 lor digest_size)`. Change `digest_of_state` to take `?digest_size` (default 32) and return that many bytes. Existing callers are unchanged.
+- [X] T010 Create `src/layout.ml`/`.mli` from the layout part of `src/dump.ml`. It defines a private record `t` with the fields of the data-model's "Message layout" table (`data`, `length`, `digits_offset`, `suffix`, `final_block_length`, `final_block_offset`, `layout_case`, `base_offset`, `base_state`), plus:
   - `make : Bytes.t -> digits_offset:int -> t`, which requires `0 ≤ digits_offset ≤ L − 16` and sets the case to "A if `F ≥ 16 + suffix`; B if `F ≥ 2 + suffix`; else C";
   - `with_nonce`, `blocks_with_nonce`, `digest` and `digest_full` (moved from `Dump`);
   - `case_name`.
 
   Move `layout_case` to `Layout` and re-export it from `Dump` (`type layout_case = Layout.layout_case = A | B | C`).
-- [ ] T011 Rewrite `src/dump.ml`/`.mli` on top of `Layout`:
+- [X] T011 Rewrite `src/dump.ml`/`.mli` on top of `Layout`:
   - `Dump.t` keeps every field name used today (`path`, `data`, `length`, `digits_offset`, `final_block_length`, `final_block_offset`, `layout_case`, `base_offset`, `base_state`), and adds `layout : Layout.t`;
   - `load` validates exactly as today (same error messages) and builds the layout with `digits_offset = L − 20`;
   - `digest`, `digest_full`, `with_nonce` and `blocks_with_nonce` delegate to `Layout`.
 
   Run `dune test`: every 001 test must pass unchanged.
-- [ ] T012 [P] Create `src/kt1_hash.ml`/`.mli`:
+- [X] T012 [P] Create `src/kt1_hash.ml`/`.mli`:
   - `contract_prefix = "\002\090\121"` and `operation_prefix = "\005\116"`;
   - `b58check : prefix:string -> string -> string`, written generically, with the double SHA-256 checksum and leading-zero handling (`'1'` per leading zero byte of payload); reuse `Protocol_hash.b58_encode_z`/`z_of_be`, exposing them in `src/protocol_hash.mli` if needed;
   - `index_bytes : int -> string`: 4 bytes, big-endian;
@@ -110,7 +110,7 @@ description: "Task list for the GPU vanity search for protocol-originated KT1 ad
   - `operation_hash : string -> string`;
   - `address_reference`, which computes the same thing with `Digestif.Make_BLAKE2B` (digest sizes 32 and 20) and `Digestif.SHA256`, independently of `Blake2b`;
   - `valid_index : int -> bool`: `0 ≤ i ≤ 2147483647`.
-- [ ] T013 [P] Create `src/seed.ml`/`.mli`:
+- [X] T013 [P] Create `src/seed.ml`/`.mli`:
   - `type t = {text : string; layout : Layout.t}`;
   - `make : string -> t`, building the layout from `text ^ "0000000000000000"` with `digits_offset = String.length text` (suffix 0);
   - `bytes : t -> int64 -> string`;

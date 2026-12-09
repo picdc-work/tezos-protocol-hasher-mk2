@@ -2,4 +2,12 @@
  (name main)
  (public_name octez-vanity-gpu)
  (package octez-vanity-gpu)
+ (modules main)
+ (libraries octez_vanity cmdliner unix))
+
+(executable
+ (name kt1_main)
+ (public_name octez-vanity-kt1)
+ (package octez-vanity-gpu)
+ (modules kt1_main)
  (libraries octez_vanity cmdliner unix))

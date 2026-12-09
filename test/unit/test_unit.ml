@@ -9,4 +9,7 @@ let () =
       Test_verify.tests;
       Test_overflow.tests;
       Test_devices.tests;
+      Test_kt1_hash.tests;
+      Test_layout.tests;
+      Test_seed.tests;
     ]
