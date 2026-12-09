@@ -1,6 +1,6 @@
 (** A protocol dump produced by [octez-protocol-compiler -dump-only]. *)
 
-type layout_case =
+type layout_case = Layout.layout_case =
   | A  (** all 16 digits in the final Blake2b block (F >= 20) *)
   | B  (** some launch/thread digits in the next-to-last block (6 <= F < 20) *)
   | C  (** loop digits in the next-to-last block (F < 6) *)
@@ -18,6 +18,7 @@ type t = private {
           A, [final_block_offset - 128] otherwise *)
   base_state : int64 array;
       (** Blake2b chaining value after every block before [base_offset] *)
+  layout : Layout.t;  (** the same message as a {!Layout.t} (suffix 4) *)
 }
 
 val marker : string

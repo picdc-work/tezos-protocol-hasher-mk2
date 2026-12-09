@@ -3,6 +3,7 @@
  (package octez-vanity-gpu)
  (deps
   ../vectors/c_hasher_pairs.txt
+  ../vectors/kt1.txt
   ../support/mkdump.exe
   (env_var HASHER_REF_DIR)
   (env_var TEZOS_DIR))

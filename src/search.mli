@@ -18,14 +18,30 @@ val exit_code : stop_reason -> int
 val install_signal_handlers : unit -> unit
 (** SIGINT and SIGTERM set a flag checked between launches. *)
 
+type problem = {
+  device : Device_search.device;
+  describe : (string -> unit) -> unit;
+      (** start-up lines between the device line and the target line *)
+  target : Target.t;
+  prepare : unit -> Device_search.ctx;
+  confirm : int64 -> string option;
+      (** host check of a device hit: the output line of a match, or [None] *)
+}
+(** What the search loop needs from each tool (research R9 of feature 002). *)
+
+val protocol_problem : dump:Dump.t -> target:Target.t -> device:Device_search.device -> problem
+(** Protocol hash search: lines [<hash> <16 digits>]. *)
+
+val kt1_problem :
+  seed:Seed.t -> index:int -> target:Target.t -> device:Device_search.device -> problem
+(** KT1 search: lines [<address> <16 digits> <OCaml literal of the seed>]. *)
+
 val run :
   ?max_matches:int ->
   ?timeout:float ->
   ?progress:float ->
   ?label:string ->
-  dump:Dump.t ->
-  target:Target.t ->
-  device:Device_search.device ->
+  problem:problem ->
   range:Nonce_space.range ->
   out:out_channel ->
   err:out_channel ->

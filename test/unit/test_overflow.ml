@@ -15,7 +15,7 @@ let synthetic () =
 let forced_subdivision () =
   let dump = synthetic () in
   let target = match Target.make "p" with Ok t -> t | Error e -> Alcotest.fail e in
-  let ctx = Device_search.prepare (Device_search.cpu_device ()) dump target in
+  let ctx = Device_search.prepare (Device_search.cpu_device ()) dump.Dump.layout target in
   let normal = Device_search.run_chunk ~nthreads:10_000 ctx ~chunk:31 in
   let forced = Device_search.run_chunk ~nthreads:10_000 ~cap:64 ctx ~chunk:31 in
   Alcotest.(check bool) "many hits" true (List.length normal > 64 * 10) ;

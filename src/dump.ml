@@ -1,4 +1,4 @@
-type layout_case = A | B | C
+type layout_case = Layout.layout_case = A | B | C
 
 type t = {
   path : string;
@@ -10,6 +10,7 @@ type t = {
   layout_case : layout_case;
   base_offset : int;
   base_state : int64 array;
+  layout : Layout.t;
 }
 
 let marker = "(* Vanity nonce: "
@@ -18,7 +19,7 @@ let tail = " *)\n"
 
 let line_length = String.length marker + 16 + String.length tail
 
-let case_name = function A -> "A" | B -> "B" | C -> "C"
+let case_name = Layout.case_name
 
 let read path =
   match open_in_bin path with
@@ -68,71 +69,25 @@ let load path =
       match validate path data with
       | Error e -> Error e
       | Ok () ->
-          let length = Bytes.length data in
-          let final_block_length = ((length - 1) mod 128) + 1 in
-          let final_block_offset = length - final_block_length in
-          let layout_case =
-            if final_block_length >= 20 then A
-            else if final_block_length >= 6 then B
-            else C
-          in
-          let base_offset =
-            match layout_case with
-            | A -> final_block_offset
-            | B | C -> final_block_offset - 128
-          in
-          let h = Blake2b.init () in
-          for i = 0 to (base_offset / 128) - 1 do
-            Blake2b.compress h
-              (Blake2b.words_of_block data (i * 128) 128)
-              ~t0:(Int64.of_int ((i + 1) * 128))
-              ~last:false
-          done ;
+          let l = Layout.make data ~digits_offset:(Bytes.length data - 20) in
           Ok
             {
               path;
-              data;
-              length;
-              digits_offset = length - 20;
-              final_block_length;
-              final_block_offset;
-              layout_case;
-              base_offset;
-              base_state = h;
+              data = l.data;
+              length = l.length;
+              digits_offset = l.digits_offset;
+              final_block_length = l.final_block_length;
+              final_block_offset = l.final_block_offset;
+              layout_case = l.layout_case;
+              base_offset = l.base_offset;
+              base_state = l.base_state;
+              layout = l;
             })
 
-let nonce_text n = Printf.sprintf "%016Ld" n
+let with_nonce d n = Layout.with_nonce d.layout n
 
-let tail_with_nonce d n =
-  let b = Bytes.sub d.data d.base_offset (d.length - d.base_offset) in
-  Bytes.blit_string (nonce_text n) 0 b (d.digits_offset - d.base_offset) 16 ;
-  b
+let blocks_with_nonce d n = Layout.blocks_with_nonce d.layout n
 
-let with_nonce d n =
-  let b = Bytes.copy d.data in
-  Bytes.blit_string (nonce_text n) 0 b d.digits_offset 16 ;
-  b
+let digest d n = Layout.digest d.layout n
 
-let blocks_with_nonce d n =
-  let b = tail_with_nonce d n in
-  let len = Bytes.length b in
-  if len <= 128 then [Blake2b.words_of_block b 0 len]
-  else [Blake2b.words_of_block b 0 128; Blake2b.words_of_block b 128 (len - 128)]
-
-let digest d n =
-  let h = Array.copy d.base_state in
-  let blocks = blocks_with_nonce d n in
-  let nb = List.length blocks in
-  List.iteri
-    (fun i m ->
-      let last = i = nb - 1 in
-      let t0 = if last then d.length else d.base_offset + (128 * (i + 1)) in
-      Blake2b.compress h m ~t0:(Int64.of_int t0) ~last)
-    blocks ;
-  Blake2b.digest_of_state h
-
-module B2 = Digestif.Make_BLAKE2B (struct
-  let digest_size = 32
-end)
-
-let digest_full d n = B2.(to_raw_string (digest_bytes (with_nonce d n)))
+let digest_full d n = Layout.digest_full d.layout n

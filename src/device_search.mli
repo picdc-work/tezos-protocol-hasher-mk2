@@ -27,13 +27,26 @@ type mode =
   | Kernel_b  (** case B, thread digits in the next-to-last block *)
   | Kernel_c  (** case C *)
 
-val prepare : device -> Dump.t -> Target.t -> ctx
+type family =
+  | Protocol  (** protocol hash kernels (feature 001) *)
+  | Kt1 of int
+      (** KT1 kernels (feature 002): seed digest, then the contract hash of
+          the origination nonce with this index *)
+
+val prepare : ?family:family -> device -> Layout.t -> Target.t -> ctx
 (** Builds the device-side constants once (thread-digit patch tables,
-    intervals, chaining value). *)
+    intervals, chaining value). [family] defaults to [Protocol]; the target's
+    kind must match it. *)
+
+val index_word : int -> int64
+(** Word 4 (little-endian) of the 36-byte origination nonce. *)
 
 val mode : ctx -> mode
 
 val mode_name : mode -> string
+
+val describe : ctx -> string
+(** [mode_name], plus the KT1 stage when the family is [Kt1]. *)
 
 val device : ctx -> device
 

@@ -20,9 +20,9 @@ let sigma =
     [|10; 2; 8; 4; 7; 6; 1; 5; 15; 11; 9; 14; 3; 12; 13; 0|];
   |]
 
-let init () =
+let init ?(digest_size = 32) () =
   let h = Array.copy iv in
-  h.(0) <- Int64.logxor h.(0) 0x01010020L ;
+  h.(0) <- Int64.logxor h.(0) (Int64.of_int (0x01010000 lor digest_size)) ;
   h
 
 let rotr x n =
@@ -64,12 +64,12 @@ let words_of_block b off len =
   Bytes.blit b off blk 0 len ;
   Array.init 16 (fun i -> Bytes.get_int64_le blk (8 * i))
 
-let digest_of_state h =
-  let b = Bytes.create 32 in
-  for i = 0 to 3 do
+let digest_of_state ?(digest_size = 32) h =
+  let b = Bytes.create 64 in
+  for i = 0 to 7 do
     Bytes.set_int64_le b (8 * i) h.(i)
   done ;
-  Bytes.to_string b
+  Bytes.sub_string b 0 digest_size
 
 let digest s =
   let b = Bytes.of_string s in

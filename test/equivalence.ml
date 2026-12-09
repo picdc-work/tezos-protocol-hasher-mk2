@@ -7,7 +7,12 @@
    F = 3: case C) and proto_to_hash.txt when present, run 10^6 nonces of a
    chunk on every available backend (Native, CUDA/PTX, CUDA/C, HIP) and compare
    the raw prefilter hits with the pure-OCaml reference; every hit must also
-   satisfy the exact rule when re-hashed through digestif. *)
+   satisfy the exact rule when re-hashed through digestif.
+
+   equivalence.exe --kt1 [--whole-chunks N] (feature 002): the same for the
+   KT1 kernels, over seeds of 16, 117, 129, 133, 140 and 160 bytes (layout
+   cases A one block, A, C, B kernel, B host next-to-last, A two blocks) and
+   indices 0 and 2^31 - 1, target "ab". *)
 
 open Octez_vanity
 
@@ -20,6 +25,8 @@ let dump_path = ref None
 let whole_chunks = ref 0
 
 let reference_chunk = ref false
+
+let kt1 = ref false
 
 let failures = ref 0
 
@@ -98,7 +105,7 @@ let check_dump label path target =
   let devs = Device_search.cpu_device () :: gpus () in
   List.iter
     (fun dev ->
-      let ctx = Device_search.prepare dev dump target in
+      let ctx = Device_search.prepare dev dump.layout target in
       let got = Device_search.run_chunk ~nthreads ctx ~chunk in
       report
         (Printf.sprintf "%s on %s [%s]: %d hits" label (Device_search.framework dev)
@@ -111,8 +118,8 @@ let check_whole_chunks path target n =
   | [] -> print_endline "SKIP whole-chunk check: no GPU device"
   | gpu :: _ ->
       let dump = load path in
-      let g = Device_search.prepare gpu dump target in
-      let c = Device_search.prepare (Device_search.cpu_device ()) dump target in
+      let g = Device_search.prepare gpu dump.layout target in
+      let c = Device_search.prepare (Device_search.cpu_device ()) dump.layout target in
       for i = 0 to n - 1 do
         let chunk = 4242 + i in
         let a = Device_search.run_chunk g ~chunk in
@@ -129,7 +136,7 @@ let check_reference_chunk path target =
   | gpu :: _ ->
       let dump = load path in
       let chunk = 777 in
-      let a = Device_search.run_chunk (Device_search.prepare gpu dump target) ~chunk in
+      let a = Device_search.run_chunk (Device_search.prepare gpu dump.layout target) ~chunk in
       let t = Unix.gettimeofday () in
       let b = reference_chunk_hits dump target ~chunk in
       report
@@ -137,6 +144,87 @@ let check_reference_chunk path target =
            chunk (Device_search.framework gpu) (List.length a) (List.length b)
            (Unix.gettimeofday () -. t))
         (a = b)
+
+(* --- KT1 kernels (feature 002) --- *)
+
+let kt1_text len =
+  let st = Random.State.make [|len; 2002|] in
+  String.init (len - 16) (fun _ -> Char.chr (32 + Random.State.int st 95))
+
+let kt1_reference seed ~index target ~chunk ~nthreads =
+  let acc = ref [] in
+  for th = nthreads - 1 downto 0 do
+    for lp = 99 downto 0 do
+      let n = Nonce_space.make ~chunk ~thread:th ~loop:lp in
+      let d = Kt1_hash.contract_digest ~seed:(Seed.bytes seed n) ~index in
+      if Target.in_intervals target (Target.key Target.Contract d) then acc := n :: !acc
+    done
+  done ;
+  !acc
+
+(* Every hit whose address matches by one host path matches by the other. *)
+let kt1_exact_ok seed ~index target hits =
+  List.for_all
+    (fun n ->
+      let s = Seed.bytes seed n in
+      Target.matches target (Kt1_hash.address ~seed:s ~index)
+      = Target.matches target (Kt1_hash.address_reference ~seed:s ~index))
+    hits
+
+let kt1_matches seed ~index target hits =
+  List.length
+    (List.filter
+       (fun n -> Target.matches target (Kt1_hash.address_reference ~seed:(Seed.bytes seed n) ~index))
+       hits)
+
+let check_kt1 target =
+  let chunk = 7 and nthreads = 5_000 in
+  List.iter
+    (fun len ->
+      let seed = Seed.make (kt1_text len) in
+      List.iter
+        (fun index ->
+          let t = Unix.gettimeofday () in
+          let expected = kt1_reference seed ~index target ~chunk ~nthreads in
+          let label = Printf.sprintf "KT1 seed L=%d index=%d" len index in
+          Printf.printf "%s: case %s, F=%d, reference %d hits (%d matches) in %.1fs\n%!" label
+            (Layout.case_name seed.layout.layout_case)
+            seed.layout.final_block_length (List.length expected)
+            (kt1_matches seed ~index target expected)
+            (Unix.gettimeofday () -. t) ;
+          List.iter
+            (fun dev ->
+              let ctx = Device_search.prepare ~family:(Device_search.Kt1 index) dev seed.layout target in
+              let got = Device_search.run_chunk ~nthreads ctx ~chunk in
+              report
+                (Printf.sprintf "%s on %s [%s]: %d hits" label (Device_search.framework dev)
+                   (Device_search.mode_name (Device_search.mode ctx)) (List.length got))
+                (got = expected && kt1_exact_ok seed ~index target got))
+            (Device_search.cpu_device () :: gpus ()))
+        [0; 2147483647])
+    [16; 117; 129; 133; 140; 160]
+
+let check_kt1_whole_chunks target n =
+  match gpus () with
+  | [] -> print_endline "SKIP KT1 whole-chunk check: no GPU device"
+  | gpu :: _ ->
+      let seed =
+        Seed.make
+          "Once upon a time, the stars of the night sky guided fate, and this is a \
+           recollection of those times. "
+      in
+      let family = Device_search.Kt1 0 in
+      let g = Device_search.prepare ~family gpu seed.layout target in
+      let c = Device_search.prepare ~family (Device_search.cpu_device ()) seed.layout target in
+      for i = 0 to n - 1 do
+        let chunk = 4242 + i in
+        let a = Device_search.run_chunk g ~chunk in
+        let b = Device_search.run_chunk c ~chunk in
+        report
+          (Printf.sprintf "KT1 whole chunk %d: %s %d hits vs Native %d hits" chunk
+             (Device_search.framework gpu) (List.length a) (List.length b))
+          (a = b)
+      done
 
 let () =
   Arg.parse
@@ -146,9 +234,21 @@ let () =
       ("--target", Arg.Set_string target_name, "NAME target (default pa)");
       ("--whole-chunks", Arg.Set_int whole_chunks, "N compare N whole chunks GPU vs Native");
       ("--reference-chunk", Arg.Set reference_chunk, " compare one whole chunk GPU vs reference");
+      ("--kt1", Arg.Set kt1, " check the KT1 kernels instead (target \"ab\" unless --target)");
     ]
     (fun _ -> ())
     "equivalence.exe [options]" ;
+  if !kt1 then begin
+    let name = if !target_name = "pa" then "ab" else !target_name in
+    let target =
+      match Target.make ~kind:Target.Contract name with Ok t -> t | Error e -> failwith e
+    in
+    if !whole_chunks > 0 then check_kt1_whole_chunks target !whole_chunks else check_kt1 target ;
+    if !failures > 0 then (
+      Printf.printf "%d check(s) failed\n" !failures ;
+      exit 1) ;
+    exit 0
+  end ;
   let target =
     match Target.make !target_name with Ok t -> t | Error e -> failwith e
   in
