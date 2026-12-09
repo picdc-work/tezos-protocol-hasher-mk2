@@ -4,5 +4,5 @@
 0 KT1QuofAgnsWffHzLA7D78rxytJruGHDe7XG "Un festival de GADT."
 1 KT1CSKPf2jeLpMmrgKquN2bCjBTkAcAdRVDy "Un festival de GADT."
 2 KT1SLWhfqPtQq7f4zLomh8BNgDeprF9B6d2M "Un festival de GADT."
-# unconfirmed: check with quickstart scenario 5 (T036)
+# CLST: confirmed 2026-12-09 with the mockup RPC /chains/main/blocks/head/context/stez/contract_hash
 0 KT1WCsbJx996ebZfutAitHYsZ8FUZFsTdaD7 "Once upon a time, the stars of the night sky guided fate, and this is a recollection of those times. "

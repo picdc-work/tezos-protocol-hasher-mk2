@@ -31,3 +31,10 @@ Targets that no KT1 address can match are refused before any search.
   $ octez-vanity-kt1 --cpu 0abc
   error: target "0abc": character '0' cannot appear in a base58 hash (valid: 1-9, A-H, J-N, P-Z, a-k, m-z)
   [2]
+
+Every printed match gives the same address through --verify.
+
+  $ while read a d lit; do s=${lit#\"}; s=${s%\"}; [ "$(octez-vanity-kt1 --verify "$s" | tail -1)" = "$a" ] && echo same; done < out.txt
+  same
+  same
+  same

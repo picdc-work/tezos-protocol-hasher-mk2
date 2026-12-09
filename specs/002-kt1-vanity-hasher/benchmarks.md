@@ -19,3 +19,18 @@ With 20261205:
 - every unit and cram test passes (`HASHER_REF_DIR=… TEZOS_DIR=… dune test --force`, 44 unit tests);
 - `test/equivalence.exe` gives `CHECK OK` for F = 46, 15, 9 and 3 on Native, CUDA/PTX and CUDA/C;
 - `test/literals` (new) writes `0x8000000000000000L`, `0x6a09e667f3bcc908L`, `0xbb67ae8584caa73bL`, `-1L`, `max_int`, `2^62` from a kernel and reads them back exactly on all three backends. New kernels may use 64-bit literals.
+
+## Protocol check (T036)
+
+2026-12-09, `~/dev/tezos/octez-client` built from tezos commit `a80ddb1f` (its `proto_alpha` has the same CLST seed and the `stez` RPCs as `1612fdcb3ea`):
+
+```sh
+octez-client --protocol ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK --mode mockup --base-dir <tmp> create mockup
+octez-client --mode mockup --base-dir <tmp> rpc get /chains/main/blocks/head/context/constants   # "native_contracts_enable": true
+octez-client --mode mockup --base-dir <tmp> rpc get /chains/main/blocks/head/context/stez/contract_hash
+# "KT1WCsbJx996ebZfutAitHYsZ8FUZFsTdaD7"
+octez-vanity-kt1 --verify 'Once upon a time, the stars of the night sky guided fate, and this is a recollection of those times. ' | tail -1
+# KT1WCsbJx996ebZfutAitHYsZ8FUZFsTdaD7
+```
+
+The protocol and the tool agree.

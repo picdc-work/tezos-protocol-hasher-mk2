@@ -28,7 +28,7 @@ description: "Task list for the GPU vanity search for protocol-originated KT1 ad
   - `"Un festival de GADT."`, index 0 → `KT1QuofAgnsWffHzLA7D78rxytJruGHDe7XG`
   - `"Un festival de GADT."`, index 1 → `KT1CSKPf2jeLpMmrgKquN2bCjBTkAcAdRVDy`
   - `"Un festival de GADT."`, index 2 → `KT1SLWhfqPtQq7f4zLomh8BNgDeprF9B6d2M`
-  - CLST seed (101 bytes, ends with one space): `"Once upon a time, the stars of the night sky guided fate, and this is a recollection of those times. "`, index 0 → `KT1WCsbJx996ebZfutAitHYsZ8FUZFsTdaD7`. **Unconfirmed** until T036; mark it as such in the vectors file.
+  - CLST seed (101 bytes, ends with one space): `"Once upon a time, the stars of the night sky guided fate, and this is a recollection of those times. "`, index 0 → `KT1WCsbJx996ebZfutAitHYsZ8FUZFsTdaD7`, confirmed by T036 with the protocol's RPC.
 - **Sarek gotchas** (from `specs/001-gpu-protocol-hasher/tasks.md`) still apply:
   - pass large 64-bit constants through `int64 vector`s, never as literals, **with the Sarek commit pinned before T004** (`d65ed53`, where `quote_int64` goes through `Int64.to_int`). Once T004 and T005 are done, literals outside `[-2^62, 2^62)` may be used in new kernels;
   - shift counts on `int64` are `int64`;
@@ -199,7 +199,7 @@ description: "Task list for the GPU vanity search for protocol-originated KT1 ad
 
 ### Tests (write first, must fail)
 
-- [ ] T023 [P] [US2] Create `test/cli/kt1_verify.t`:
+- [X] T023 [P] [US2] Create `test/cli/kt1_verify.t`:
   - `--verify 'Drip, drip, drip.'` prints two lines, the second being `KT1TxqZ8QtKvLu3V3JH7Gx58n7Co8pgtpQU5`;
   - `--verify 'Un festival de GADT.' --index 0`, `1` and `2` print the three bootstrap addresses of the conventions;
   - the CLST seed, passed with its trailing space, gives `KT1WCsbJx996ebZfutAitHYsZ8FUZFsTdaD7` (comment: unconfirmed until T036);
@@ -208,8 +208,8 @@ description: "Task list for the GPU vanity search for protocol-originated KT1 ad
 
 ### Implementation
 
-- [ ] T024 [US2] Add the `--verify SEED` mode to `bin/kt1_main.ml`. It prints `Kt1_hash.operation_hash seed`, then the address, both computed with the digestif path (`address_reference`; add `operation_hash_reference` if needed). `--text` is ignored. No device is initialised.
-- [ ] T025 [US2] In `test/cli/kt1_search.t` (T016), for each printed match, run `octez-vanity-kt1 --verify` on the seed taken from the literal (`eval` of the literal through `printf '%s'` is fragile, so use the `mkdump --kt1-address` helper's literal decoding) and compare the addresses.
+- [X] T024 [US2] Add the `--verify SEED` mode to `bin/kt1_main.ml`. It prints `Kt1_hash.operation_hash seed`, then the address, both computed with the digestif path (`address_reference`; add `operation_hash_reference` if needed). `--text` is ignored. No device is initialised.
+- [X] T025 [US2] In `test/cli/kt1_search.t` (T016), for each printed match, run `octez-vanity-kt1 --verify` on the seed taken from the literal (`eval` of the literal through `printf '%s'` is fragile, so use the `mkdump --kt1-address` helper's literal decoding) and compare the addresses.
 
 **Checkpoint**: T023 passes; quickstart scenario 1 gives the expected addresses.
 
@@ -252,7 +252,7 @@ description: "Task list for the GPU vanity search for protocol-originated KT1 ad
   - expected times;
   - the options table, with a link to `specs/002-kt1-vanity-hasher/contracts/cli.md`.
 - [ ] T035 [P] Update the `doc` and `description` fields of `octez-vanity-gpu.opam.template` and `dune-project`, if they describe the package as protocol-only, to mention the KT1 executable. Regenerate the `.opam` file with `dune build`.
-- [ ] T036 Confirm the CLST address against the protocol (quickstart scenario 5). In a tezos checkout, create a mockup with `native_contracts_enable: true` and query `/chains/main/blocks/head/context/stez/contract_hash`. If it equals `KT1WCsbJx996ebZfutAitHYsZ8FUZFsTdaD7`, remove the "unconfirmed" comments in `test/vectors/kt1.txt`, `test/cli/kt1_verify.t` and these conventions. If it differs, stop and investigate research R1 before anything else.
+- [X] T036 Confirm the CLST address against the protocol (quickstart scenario 5). In a tezos checkout, create a mockup with `native_contracts_enable: true` and query `/chains/main/blocks/head/context/stez/contract_hash`. If it equals `KT1WCsbJx996ebZfutAitHYsZ8FUZFsTdaD7`, remove the "unconfirmed" comments in `test/vectors/kt1.txt`, `test/cli/kt1_verify.t` and these conventions. If it differs, stop and investigate research R1 before anything else.
 - [ ] T037 Run quickstart scenario 6 end to end: take a found seed for a short name, put it in `init_storage.ml` in a tezos worktree, rebuild, query the RPC, and check that the address is the printed one. Record the commands and the result in `specs/002-kt1-vanity-hasher/benchmarks.md` (section "Protocol check"). Do not commit to the tezos checkout.
 - [ ] T038 Run every quickstart scenario (1–8) and fix any deviation. Run `dune build @fmt` if ocamlformat is configured. Check that `git diff` shows no change to existing `test/cli/*.t` files.
 

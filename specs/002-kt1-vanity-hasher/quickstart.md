@@ -57,11 +57,11 @@ Expected: no difference. Same check with `--instance 0/2` and `1/2`.
 
 ## 5. CLST address from the protocol (SC-002, research R10)
 
-From the tezos checkout, with a protocol-constants file that sets `native_contracts_enable` to `true`:
+From the tezos checkout (the alpha mockup enables `native_contracts_enable` by default; check with the `constants` RPC):
 
 ```sh
-octez-client --mode mockup --base-dir /tmp/kt1-mockup create mockup \
-  --protocol alpha --protocol-constants constants.json
+octez-client --protocol ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK \
+  --mode mockup --base-dir /tmp/kt1-mockup create mockup
 octez-client --mode mockup --base-dir /tmp/kt1-mockup \
   rpc get /chains/main/blocks/head/context/stez/contract_hash
 octez-vanity-kt1 --verify "$CLST" | tail -1
