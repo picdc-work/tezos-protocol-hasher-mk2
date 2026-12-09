@@ -1,0 +1,10 @@
+; Large int64 literals in kernels survive to every backend (Sarek >= 20261205).
+
+(test
+ (name test_literals)
+ (package octez-vanity-gpu)
+ (preprocess
+  (pps sarek.ppx))
+ (flags
+  (:standard -w -33))
+ (libraries octez_vanity sarek sarek.core sarek.stdlib spoc.framework))

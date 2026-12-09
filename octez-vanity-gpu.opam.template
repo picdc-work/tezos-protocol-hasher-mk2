@@ -1,6 +1,6 @@
 pin-depends: [
-  ["spoc.dev" "git+https://github.com/mathiasbourgoin/Sarek.git#d65ed53ee421c637cf24df1b048c318b6f807b23"]
-  ["sarek.dev" "git+https://github.com/mathiasbourgoin/Sarek.git#d65ed53ee421c637cf24df1b048c318b6f807b23"]
-  ["sarek-cuda.dev" "git+https://github.com/mathiasbourgoin/Sarek.git#d65ed53ee421c637cf24df1b048c318b6f807b23"]
-  ["sarek-hip.dev" "git+https://github.com/mathiasbourgoin/Sarek.git#d65ed53ee421c637cf24df1b048c318b6f807b23"]
+  ["spoc.dev" "git+https://github.com/mathiasbourgoin/Sarek.git#30fc2448edf9e9c74f1a1827b3819352bccc0c26"]
+  ["sarek.dev" "git+https://github.com/mathiasbourgoin/Sarek.git#30fc2448edf9e9c74f1a1827b3819352bccc0c26"]
+  ["sarek-cuda.dev" "git+https://github.com/mathiasbourgoin/Sarek.git#30fc2448edf9e9c74f1a1827b3819352bccc0c26"]
+  ["sarek-hip.dev" "git+https://github.com/mathiasbourgoin/Sarek.git#30fc2448edf9e9c74f1a1827b3819352bccc0c26"]
 ]

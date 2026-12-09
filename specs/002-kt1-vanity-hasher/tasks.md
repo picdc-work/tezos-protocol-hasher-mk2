@@ -47,13 +47,13 @@ description: "Task list for the GPU vanity search for protocol-originated KT1 ad
 - [ ] T002 [P] Create `test/vectors/kt1.txt`, one `<index> <address> <seed as OCaml literal>` per line, with the five ground-truth entries of the conventions. Precede the CLST line with a comment line `# unconfirmed: check with quickstart scenario 5 (T036)`. Add the file to the `deps` of `test/unit/dune`.
 - [ ] T003 [P] Add `%{bin:octez-vanity-kt1}` to the `deps` of the cram stanza in `test/cli/dune`.
 
-- [ ] T004 Bump Sarek to release tag `20261205` (commit `30fc2448edf9e9c74f1a1827b3819352bccc0c26`, 157 commits after the pinned `d65ed53`). It already fixes 64-bit literals: upstream commit `75a290a4`, "fix(ppx,codegen): int64 kernel literals keep bit 63", makes `quote_int64` in `sarek/ppx/Sarek_quote_ir.ml` use `eint64` instead of going through `Int64.to_int`. Steps:
+- [X] T004 Bump Sarek to release tag `20261205` (commit `30fc2448edf9e9c74f1a1827b3819352bccc0c26`, 157 commits after the pinned `d65ed53`). It already fixes 64-bit literals: upstream commit `75a290a4`, "fix(ppx,codegen): int64 kernel literals keep bit 63", makes `quote_int64` in `sarek/ppx/Sarek_quote_ir.ml` use `eint64` instead of going through `Int64.to_int`. Steps:
   - replace the commit in the four `pin-depends` entries (`spoc.dev`, `sarek.dev`, `sarek-cuda.dev`, `sarek-hip.dev`) of `octez-vanity-gpu.opam.template`;
   - regenerate `octez-vanity-gpu.opam` with `dune build`;
   - update the local switch with `opam install . --deps-only --with-test -y`, or re-pin from `~/dev/Sarek` checked out at the tag;
   - fix any API change the build reports in `src/` (in particular `src/device_search.ml`, which uses `Sarek_native.Native_plugin`, `Sarek_cuda`, `Sarek_hip`, `Spoc_framework.Shared_memory_query` and `Execute.run_vectors`);
   - do not move to a later `main` commit without a reason: the tag is a release snapshot.
-- [ ] T005 Check that the Sarek bump changes nothing for the protocol tool (FR-012):
+- [X] T005 Check that the Sarek bump changes nothing for the protocol tool (FR-012):
   - `HASHER_REF_DIR=$HOME/dev/tezos-protocol-hasher TEZOS_DIR=$HOME/dev/tezos dune test` passes unchanged;
   - `test/equivalence.exe` passes on every backend present;
   - `octez-vanity-gpu --bench 10` on `mkdump` dumps of layout cases A, B and C gives the README rates within noise (5.18·10^9, about 4.8·10^9, 2.41·10^9 on the RTX 5070 Ti).
