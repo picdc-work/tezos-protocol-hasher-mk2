@@ -19,6 +19,7 @@ depends: [
   "mirage-crypto-ec" {with-test}
   "secp256k1-internal" {with-test}
   "bls12-381" {with-test}
+  "bigstring" {with-test}
   "odoc" {with-doc}
 ]
 build: [

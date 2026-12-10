@@ -1,1 +1,24 @@
 (dirs :standard \ prototype specs)
+
+; What `dune build` builds: everything but the unit test and the helper
+; test/support/tz2_check, which link the oracle libraries (mirage-crypto-ec,
+; secp256k1-internal, bls12-381, bigstring). These are test dependencies, and
+; bls12-381 caps Zarith below 1.14. `dune test` and `dune build @all` build
+; them. A new directory must be added here.
+
+(rule
+ (alias default)
+ (deps
+  (alias_rec bin/all)
+  (alias_rec src/all)
+  (alias_rec gen/all)
+  (alias test/all)
+  (alias_rec test/ed25519/all)
+  (alias_rec test/field_bench/all)
+  (alias_rec test/layouts/all)
+  (alias_rec test/walk/all)
+  test/support/mkdump.exe
+  test/support/supervisor_probe.exe
+  test/support/print_target_golden.exe)
+ (action
+  (progn)))
