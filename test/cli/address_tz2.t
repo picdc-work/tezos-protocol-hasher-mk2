@@ -245,3 +245,16 @@ A base-key file with a mode wider than 600, or a malformed one, is refused.
   $ octez-vanity-gpu --cpu --address tz2 abc --base-key-file base.key --start 17592186044416 --count 1
   error: --start 17592186044416: expected a chunk in [0, 2^44)
   [2]
+
+Processes started together on a missing base-key file all read the same
+complete base: the file is created in one step and no temporary file is left.
+
+  $ mkdir together
+  $ for i in 1 2 3 4 5 6 7 8; do octez-vanity-gpu --cpu --address tz2 AAAAAAAA --base-key-file together/base.key --key-dir together --timeout 0 2>together/err$i & done; wait
+  $ ls together | grep -v '^err'
+  base.key
+  $ cat together/err* | grep -c '^stopped reason=timeout'
+  8
+  $ cat together/err* | grep -c '^error'
+  0
+  [1]

@@ -29,7 +29,9 @@ val check_base_mode : int -> (unit, string) result
 
 val load_or_create_base : Curve_ref.curve -> string -> (Z.t, string) result
 (** The base scalar of the file; if the file does not exist, creates it
-    with a fresh scalar. An existing file with a mode wider than 0600, that
+    with a fresh scalar, in one step (a temporary file of the same directory
+    linked to the final name), so that processes started together on a
+    missing file all read the same complete base. An existing file with a mode wider than 0600, that
     is not a regular file, or with a bad content is refused. *)
 
 val parse_seed_base : string -> (string, string) result

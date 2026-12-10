@@ -86,15 +86,30 @@ let read_base parse path =
       | content -> Result.map_error (Printf.sprintf "%s: %s" path) (parse content))
   | _ -> Error (Printf.sprintf "%s: not a regular file" path)
 
+(* Creates [path] with [content] in one step: the content goes to a temporary
+   file of the same directory, which is then linked to [path]. A reader never
+   sees [path] empty or half written. [`Exists] if [path] is already there. *)
+let create_atomic path content =
+  let temp = Printf.sprintf "%s.tmp-%d-%s" path (Unix.getpid ()) (hex_of_bytes (String.sub (Seed_keys.random_base ()) 0 8)) in
+  let* () = create_private temp content in
+  let result =
+    match Unix.link temp path with
+    | () -> Ok `Created
+    | exception Unix.Unix_error (Unix.EEXIST, _, _) -> Ok `Exists
+    | exception e -> Error (Printf.sprintf "%s: %s" path (describe_unix e))
+  in
+  (try Unix.unlink temp with Unix.Unix_error _ -> ()) ;
+  result
+
 (* The base of [path] through [parse]; if the file does not exist, creates it
    with [fresh ()], written as [line]. *)
 let load_or_create ~parse ~fresh ~line path =
   if Sys.file_exists path then read_base parse path
   else
     let base = fresh () in
-    match create_private path (line base) with
-    | Ok () -> Ok base
-    | Error _ when Sys.file_exists path -> read_base parse path (* created meanwhile *)
+    match create_atomic path (line base) with
+    | Ok `Created -> Ok base
+    | Ok `Exists -> read_base parse path (* created meanwhile *)
     | Error e -> Error e
 
 let load_or_create_base curve path =
