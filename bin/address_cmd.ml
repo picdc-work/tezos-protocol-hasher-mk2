@@ -115,6 +115,15 @@ let run o args =
   let* range = range_of o in
   let* key_dir = check_key_dir o.key_dir in
   let* devices = select_devices ~cpu:o.cpu ~device:o.device in
+  let* () =
+    List.fold_left
+      (fun acc (_, device) ->
+        let* () = acc in
+        match Address_search.check_backend scheme ~framework:(Device_search.framework device) with
+        | Ok () -> Ok ()
+        | Error e -> fail 2 "%s" e)
+      (Ok ()) devices
+  in
   (* With a file, the base is read here even when child processes do the
      search, so that the file exists before they start. Without one, a base
      gives one key at most (see Address_search.run). *)

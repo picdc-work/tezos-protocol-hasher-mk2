@@ -59,6 +59,12 @@ val default_seed_batch : int
 (** 16: a tz1 launch is 2^16 seeds, a chunk 16 launches (measured on the
     Native backend, see the README). *)
 
+val check_backend : Address.scheme -> framework:string -> (unit, string) result
+(** [Error] with a message for a backend on which the kernel of the scheme
+    is known to be wrong or was not checked: tz1 on [CUDA/C] (about half of
+    the matches are lost) and on [HIP]. The command line refuses these;
+    {!make_engine} does not, so that the kernel tests can run there. *)
+
 val make_engine :
   ?threads:int ->
   ?batch:int ->

@@ -219,6 +219,27 @@ let load_or_create () =
       Alcotest.(check bool) "directory refused" true
         (Result.is_error (Key_files.load_or_create_base curve dir)))
 
+(* --- backends --- *)
+
+let backends () =
+  let refused scheme framework =
+    Result.is_error (Address_search.check_backend scheme ~framework)
+  in
+  List.iter
+    (fun framework ->
+      Alcotest.(check bool) ("tz1 refused on " ^ framework) true (refused Address.Tz1 framework) ;
+      List.iter
+        (fun scheme ->
+          Alcotest.(check bool)
+            (Address.name scheme ^ " accepted on " ^ framework)
+            false (refused scheme framework))
+        [Address.Tz2; Address.Tz3; Address.Tz4])
+    ["CUDA/C"; "HIP"] ;
+  List.iter
+    (fun framework ->
+      Alcotest.(check bool) ("tz1 accepted on " ^ framework) false (refused Address.Tz1 framework))
+    ["Native"; "CUDA/PTX"]
+
 (* --- offset space --- *)
 
 let offset_space () =
@@ -259,6 +280,7 @@ let tests =
       Alcotest.test_case "parse base key" `Quick parse_base_key;
       Alcotest.test_case "base key mode" `Quick base_mode;
       Alcotest.test_case "load or create base key" `Quick load_or_create;
+      Alcotest.test_case "backends of a scheme" `Quick backends;
       Alcotest.test_case "offset space" `Quick offset_space;
       QCheck_alcotest.to_alcotest slices_partition;
     ] )

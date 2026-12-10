@@ -251,6 +251,22 @@ let seed_engine ~threads ~batch ~target ~device ~base =
           if Lazy.is_val runner then Seed_run.rebase (Lazy.force runner) b);
   }
 
+(* The tz1 kernel is wrong on CUDA/C: about half of the matches are lost
+   (review of PR 5, RTX 5070 Ti: walk_tz1 fails, 2212 matches against 4368 on
+   CUDA/PTX). Every hit is confirmed on the host, so no wrong key comes out,
+   but the loss is silent. HIP has not been checked. *)
+let check_backend scheme ~framework =
+  match (scheme, framework) with
+  | Address.Tz1, "CUDA/C" ->
+      Error
+        "tz1 addresses cannot be searched on the CUDA/C backend: its tz1 kernel loses about half \
+         of the matches (use --device CUDA/PTX, or --cpu)"
+  | Address.Tz1, "HIP" ->
+      Error
+        "tz1 addresses cannot be searched on the HIP backend: the tz1 kernel loses matches on \
+         CUDA/C and has not been checked on HIP (use --cpu)"
+  | _ -> Ok ()
+
 let default_seed_threads = 4096
 
 let default_seed_batch = 16
