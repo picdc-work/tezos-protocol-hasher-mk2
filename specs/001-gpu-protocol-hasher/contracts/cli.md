@@ -83,11 +83,15 @@ Finds a secret key whose address is `tz1` (Ed25519, key `edsk...`, the 32-byte s
 | `--address SCHEME` | Selects this mode. `tz1`, `tz2`, `tz3` and `tz4` are accepted; another value is an error listing the supported schemes. | — |
 | `NAME` | 1 to 8 base58 characters, matched right after the scheme prefix. Giving the prefix (`tz1`, `tz2`, `tz3` or `tz4`), or a first character no address of the scheme can have, is an error. | required |
 | `--key-dir DIR` | Directory of the key files; it must exist. | current directory |
-| `--base-key-file FILE` | File holding the base scalar `k0`: 64 hexadecimal characters on one line, mode 0600 at most. Created with a fresh `k0` (mode 0600) if it does not exist; refused if its mode is wider than 0600, if it is not a regular file, or if its content is not a scalar in `[1, n-1]`. | fresh `k0` per process |
+| `--base-key-file FILE` | File holding the base scalar `k0`: 64 hexadecimal characters on one line, mode 0600 at most. Created with a fresh `k0` (mode 0600) if it does not exist; refused if its mode is wider than 0600, if it is not a regular file, or if its content is not a scalar in `[1, n-1]`. The file is created in one step (a temporary file linked to the final name). All the matches of the range are kept; they are linked (see below). | a fresh base per key |
 | `--start CHUNK`, `--count CHUNKS`, `--instance I/N` | As for protocol hashes, over `2^44` chunks of `2^20` key offsets (`CHUNK` in `[0, 2^44)`; the default is chunk 0 and all chunks). Rejected without `--base-key-file`. | — |
 | `--case-sensitive`, `--max-matches`, `--timeout`, `--progress`, `--device`, `--cpu`, `--list-devices` | As for protocol hashes. | |
 
-`--verify` and `--bench` are protocol-hash modes: with `--address` they are rejected (exit status 2). `--key-dir` and `--base-key-file` are rejected without `--address`. `--device` can be repeated: each device runs one child process; with `--base-key-file` the children get the path of the file (never `k0`) and their slice of the range, without it each child draws its own `k0` and gets no range.
+`--verify` and `--bench` are protocol-hash modes: with `--address` they are rejected (exit status 2). `--key-dir` and `--base-key-file` are rejected without `--address`. `--device` can be repeated: each device runs one child process; with `--base-key-file` the children get the path of the file (never `k0`) and their slice of the range, without it each child draws its own bases and gets no range.
+
+Keys of one base. Two keys found from one base are linked: they differ by a small known offset (tz2, tz3, tz4) or their seeds share 24 bytes (tz1), so whoever learns one can find the other. Without `--base-key-file` a base gives one key at most: after a match, the other hits of the launch are dropped, the rest of the chunk is skipped and a fresh base is drawn; the chunk still counts in `next_chunk`, and `tested` counts the offsets searched. With `--base-key-file` all the matches are kept and stderr carries the line `warning: the keys found with one base-key file are linked: ...`, unless `--max-matches 1`, `--start` or `--count` is given.
+
+Backends. `--address tz1` is refused (exit status 2) on a `CUDA/C` or `HIP` device: the tz1 kernel loses about half of the matches on CUDA/C and was not checked on HIP.
 
 ### Secret handling
 
@@ -117,9 +121,9 @@ As for protocol hashes, plus:
 
 | Code | Meaning |
 |---|---|
-| 4 | A key file could not be created: a file with that name exists and holds something else, or the write failed. The `stopped` line has `reason=key-file-error`. A key directory that is not writable at start is an input error (exit status 2). With several devices, a child stopping this way makes the total `reason=device-error` and the exit status 3. |
+| 4 | A key file could not be created: a file with that name exists and holds something else, or the write failed. The `stopped` line has `reason=key-file-error`. A key directory that is not writable at start is an input error (exit status 2). With several devices, a child stopping this way stops the others; the total line has `reason=key-file-error` and the exit status is 4, unless a device error also occurred (exit status 3). |
 
-Input errors (exit status 2) include: unsupported scheme, invalid name, `--start`/`--count`/`--instance` without `--base-key-file`, `--verify` or `--bench` with `--address`, a missing `--key-dir`, a base-key file with a mode wider than 0600 or a bad content.
+Input errors (exit status 2) include: unsupported scheme, invalid name, `--start`/`--count`/`--instance` without `--base-key-file`, `--verify` or `--bench` with `--address`, a missing `--key-dir`, a base-key file with a mode wider than 0600 or a bad content, `--address tz1` on a CUDA/C or HIP device.
 
 ## Verification mode (FR-006)
 

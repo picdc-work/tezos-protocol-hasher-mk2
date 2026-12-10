@@ -124,9 +124,14 @@ Where the secret goes:
 - stdout carries one line per match, `<address> <path of the key file>`. No secret appears on stdout or stderr, in any message.
 - Encrypted keys and any use of the key (signing, importing) are out of scope: importing the key into a wallet is up to you.
 
-The base-key file. Without `--base-key-file` every process draws its own `k0`, so a range of chunks would mean nothing: `--start`, `--count` and `--instance` are rejected. With `--base-key-file FILE`, `k0` is read from `FILE` (64 hexadecimal characters; refused if its mode is wider than 0600), or `FILE` is created with a fresh `k0` if it does not exist. The file is as secret as a key: anyone who has it and a match line can rebuild the key. With it, `--start`, `--count`, `--instance`, resuming from `next_chunk` and several devices behave as for protocol hashes, over `2^44` chunks of `2^20` offsets, and the same range gives the same addresses. Running a range again into a key directory that already holds its key files writes nothing: each key is reported on stderr as `already found`. With several devices and a base-key file, the child processes receive the path of the file, never its value. Without a base-key file, each child draws its own `k0`.
+Independent keys or a resumable range. Two keys found from one base are linked: for tz2, tz3 and tz4 they differ by a small known offset (`k_b = k_a + (j_b - j_a)`), for tz1 the two seeds share their first 24 bytes. Whoever learns one of them can find the other for the cost of the original search at most.
 
-Caveats (the minor defects left open by the review are listed in [address-known-defects.md](specs/001-gpu-protocol-hasher/address-known-defects.md)):
+- Without `--base-key-file`, a base gives one key at most, so the keys of a run are independent, as those of `octez-client gen vanity keys`. After each match the other hits of the launch are dropped, the rest of the chunk is skipped and a fresh base is drawn from `/dev/urandom`. The cost is one chunk and one new set of base points per key: with a 1-character name the Native backend (32 cores) wrote 60 keys in 38 s for tz2, 64 s for tz4 and 42 s for tz1; for a name of 4 characters or more it is negligible.
+- With `--base-key-file`, all the matches of the range are kept, which is what makes a range reproducible and resumable. The keys found with one file, in one run or in several, are linked, and the file itself gives all of them. A warning says so on stderr unless the search stops at the first match (`--max-matches 1`) or is given a range (`--start`, `--count`). Do not hand out keys of one base-key file as unrelated keys.
+
+The base-key file. Without `--base-key-file` every process draws its own bases, so a range of chunks would mean nothing: `--start`, `--count` and `--instance` are rejected. With `--base-key-file FILE`, `k0` is read from `FILE` (64 hexadecimal characters; refused if its mode is wider than 0600), or `FILE` is created with a fresh `k0` if it does not exist (in one step, so that processes started together all read the same base). The file is as secret as a key: anyone who has it and a match line can rebuild the key. With it, `--start`, `--count`, `--instance`, resuming from `next_chunk` and several devices behave as for protocol hashes, over `2^44` chunks of `2^20` offsets, and the same range gives the same addresses. Running a range again into a key directory that already holds its key files writes nothing: each key is reported on stderr as `already found`. With several devices and a base-key file, the child processes receive the path of the file, never its value. Without a base-key file, each child draws its own bases. A child that cannot write a key file stops the others, and the search ends with `reason=key-file-error` and exit status 4.
+
+Caveats (the defects still open are listed in [address-known-defects.md](specs/001-gpu-protocol-hasher/address-known-defects.md)):
 
 - The batched point additions break if two points of a batch share an abscissa (the base point equal to plus or minus a table point). For a random `k0` that has a probability of about 2^-240 per batch. A base-key file written by hand with a scalar close to 0 or to the group order makes it certain for the batches that contain the point at infinity: do not choose `k0` by hand. The whole batch is then wrong, and since every hit is confirmed on the host, the effect is a missed batch, never a false result.
 - With `--max-matches`, the chunk in progress is searched again on resume, as for protocol hashes. Here the resumed run finds the keys already written again, reports them as `already found` on stderr, and goes on to the next match, provided it uses the same key directory.
@@ -141,8 +146,9 @@ Caveats (the minor defects left open by the review are listed in [address-known-
   | tz4 | 5.4·10^7 | about 16× |
 
   The Native figures come from another machine (32 cores), so the ratios are indicative; the tz3 ratio uses the tz2 Native figure, the two curves sharing the same walk and field size. The kernel checks against the host reference pass on that GPU (`OCTEZ_VANITY_TEST_DEVICE=CUDA/PTX dune test test/walk --force`). Nothing was tuned for CUDA: threads and batch are the values chosen on the Native backend.
-- Searching on several devices at once has not been run: no machine with two GPUs was available.
-- The default key directory is the current directory, and a short name matches very often: a 1-character name gives tens of thousands of key files per chunk. Use `--key-dir` and `--max-matches`.
+- tz1 is refused on the CUDA/C and HIP backends (exit status 2). On CUDA/C its kernel loses about half of the matches: on an RTX 5070 Ti the kernel check fails (`OCTEZ_VANITY_TEST_DEVICE=CUDA/C dune test test/walk --force`) and a 15-second search found 2212 matches against 4368 on CUDA/PTX. No wrong key comes out, since every hit is confirmed on the host, but the loss is silent. The cause is not known; HIP has not been checked. Use `--device CUDA/PTX` or `--cpu`. tz2, tz3 and tz4 pass the kernel checks on CUDA/C.
+- Searching on several devices at once was run by the reviewer of the pull request with one GPU and the Native backend together (CUDA/PTX + Native), not with two GPUs.
+- The default key directory is the current directory, and a short name matches very often: with a base-key file a 1-character name gives tens of thousands of key files per chunk. Use `--key-dir` and `--max-matches`.
 
 ## Performance
 
@@ -177,7 +183,7 @@ dune build            # binary: _build/default/bin/main.exe (installed as octez-
 
 To build against a local Sarek checkout instead, pin it before the `opam install` step: `for p in spoc sarek sarek-cuda sarek-hip; do opam pin add -n -y $p <path to Sarek>; done`.
 
-The test dependency `bls12-381` (an oracle for the host reference, linked by the tests only) requires `zarith < 1.14`, so installing with `--with-test` caps Zarith at 1.13; the library itself uses nothing from a later Zarith.
+The test dependencies `mirage-crypto-ec`, `secp256k1-internal`, `bls12-381` and `bigstring` are oracles for the host reference, linked by the unit test and by the helper `test/support/tz2_check` only. `dune build` leaves these two out and works without them; `dune test` and `dune build @all` need them. `bls12-381` requires `zarith < 1.14`, so installing with `--with-test` caps Zarith at 1.13; the library itself uses nothing from a later Zarith.
 
 ## Tests
 
