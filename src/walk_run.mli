@@ -68,6 +68,10 @@ val next_state : t -> (Z.t * Z.t) array
 val state : t -> (Z.t * Z.t) array
 (** Current base points of the chunk. *)
 
+val rebase : t -> p0:Curve_ref.point -> chunk:int -> unit
+(** Moves the walker to the base point [p0], at [chunk]. The tables and the
+    scratch vectors are kept. *)
+
 val advance : t -> unit
 (** After a successful {!run}: the next state becomes the current one and the
     chunk number increases. *)

@@ -19,6 +19,10 @@ val exit_code : reason -> int
 
 type outcome = {reason : reason; next_chunk : int; tested : int; matches : int}
 
+type base =
+  | Scalar of Z.t  (** the base scalar [k0] of the walk schemes *)
+  | Seed_base of string  (** the 32-byte base of tz1 *)
+
 type engine = {
   describe : string;  (** The text of the [kernel:] start-up line. *)
   run_chunk : chunk:int -> stop:(unit -> bool) -> on_hits:(int list -> unit) -> int;
@@ -34,13 +38,13 @@ type engine = {
       (** Host confirmation of an offset: [Some (address, secret)] when it
           matches the target. The secret is what {!Address.secret_key}
           encodes. *)
+  rebase : base -> unit;
+      (** Goes on from another base, of the kind the engine was made with
+          ([Invalid_argument] otherwise); the tables on the device are kept.
+          To be called between two chunks. *)
 }
 (** A way of enumerating candidates on a device. The walk of tz2, tz3 and
     tz4 and the seed enumeration of tz1 are two engines. *)
-
-type base =
-  | Scalar of Z.t  (** the base scalar [k0] of the walk schemes *)
-  | Seed_base of string  (** the 32-byte base of tz1 *)
 
 val default_threads : int
 (** 4096: threads of a walk launch. *)
@@ -74,6 +78,7 @@ val run :
   ?timeout:float ->
   ?progress:float ->
   ?label:string ->
+  ?fresh_base:(unit -> base) ->
   scheme:Address.scheme ->
   target:Target.t ->
   device:Device_search.device ->
@@ -90,4 +95,12 @@ val run :
     format of {!Search.run}. The range is walked in order from its first
     chunk; after [reason=max-matches] the chunk in progress is searched again
     on resume and may produce matches already written (their key files then
-    exist: the resumed run stops with [Key_file_error]). *)
+    exist and hold the same keys: they are reported as [already found]).
+
+    Two keys of one base differ by a small known offset, so whoever learns
+    one can find the other. With [fresh_base] a base gives one key at most:
+    after a match, the other hits of the launch are dropped, the rest of the
+    chunk is skipped (it still counts as covered, and [tested] counts the
+    offsets searched), and the engine is rebased on [fresh_base ()]. The
+    chunk numbers then mean nothing. Without [fresh_base] all the matches of
+    the range are kept, which is what a base-key file is for. *)

@@ -23,6 +23,10 @@ val create :
     [Invalid_argument] on a non-positive parameter or a base that is not 32
     bytes. *)
 
+val rebase : t -> string -> unit
+(** Changes the 32-byte base; the table is kept. [Invalid_argument] on
+    another length. *)
+
 val launch_size : t -> int
 (** [threads * batch]. *)
 

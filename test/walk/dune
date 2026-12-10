@@ -40,3 +40,11 @@
  (name seed_bench)
  (modules seed_bench)
  (libraries octez_vanity zarith unix))
+
+; A search without a base-key file takes one key per base (Address_search.run
+; with fresh_base), for the walk and for the tz1 seeds.
+
+(test
+ (name fresh_base)
+ (modules fresh_base)
+ (libraries octez_vanity alcotest zarith unix))

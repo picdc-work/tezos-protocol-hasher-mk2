@@ -258,3 +258,15 @@ complete base: the file is created in one step and no temporary file is left.
   $ cat together/err* | grep -c '^error'
   0
   [1]
+
+The keys of one base-key file are linked, which is said on stderr unless the
+search stops at the first match.
+
+  $ octez-vanity-gpu --cpu --address tz2 AAAAAAAA --base-key-file together/base.key --key-dir together --timeout 0 2>&1 | grep '^warning'
+  warning: the keys found with one base-key file are linked: whoever learns one of them, or the file, can find the others. Do not use them as unrelated keys.
+  $ octez-vanity-gpu --cpu --address tz2 AAAAAAAA --base-key-file together/base.key --key-dir together --timeout 0 --max-matches 1 2>&1 | grep -c '^warning'
+  0
+  [1]
+  $ octez-vanity-gpu --cpu --address tz2 AAAAAAAA --key-dir together --timeout 0 2>&1 | grep -c '^warning'
+  0
+  [1]

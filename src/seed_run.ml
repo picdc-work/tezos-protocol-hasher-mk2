@@ -12,7 +12,7 @@ let ir = lazy (Field_run.ir_of Seed_ed25519.search)
 
 type t = {
   dev : Device_search.device;
-  base : string;
+  mutable base : string;
   threads : int;
   batch : int;
   ctrs : i64v;
@@ -79,6 +79,12 @@ let create ?cap dev target ~base ~threads ~batch =
   }
 
 let launch_size t = t.threads * t.batch
+
+(* Changes the base; the table and the scratch vectors are kept. *)
+let rebase t base =
+  if String.length base <> Seed_keys.base_length then invalid_arg "Seed_run.rebase" ;
+  t.base <- base ;
+  Array.iteri (Vector.set t.seedw) (Seed_keys.prefix_words base)
 
 let block = 256
 

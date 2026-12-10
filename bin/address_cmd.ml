@@ -63,23 +63,31 @@ let check_key_dir key_dir =
     | Ok () -> Ok dir
     | Error e -> fail 2 "key directory %S is not writable: %s" dir e
 
-(* The base: from the file (created on first use), or fresh. A scalar below
-   the group order for the walk schemes, 32 bytes for tz1. *)
-let base_of scheme o =
-  match (scheme, o.base_key_file) with
-  | Address.Tz1, None -> Ok (Address_search.Seed_base (Seed_keys.random_base ()))
-  | Address.Tz1, Some path -> (
-      match Key_files.load_or_create_seed_base path with
-      | Ok base -> Ok (Address_search.Seed_base base)
-      | Error e -> fail 2 "--base-key-file: %s" e)
-  | _, file -> (
-      let* curve = Result.map_error (fun e -> error "%s" e ; 2) (Walk_keys.curve_of scheme) in
-      match file with
-      | None -> Ok (Address_search.Scalar (Walk_keys.random_scalar curve))
-      | Some path -> (
-          match Key_files.load_or_create_base curve path with
-          | Ok k0 -> Ok (Address_search.Scalar k0)
-          | Error e -> fail 2 "--base-key-file: %s" e))
+(* A base from /dev/urandom: 32 bytes for tz1, a scalar below the group order
+   for the walk schemes. *)
+let fresh_base scheme =
+  match Walk_keys.curve_of scheme with
+  | Ok curve -> Address_search.Scalar (Walk_keys.random_scalar curve)
+  | Error _ -> Address_search.Seed_base (Seed_keys.random_base ())
+
+(* The base of the file, which is created on first use. *)
+let base_of_file scheme path =
+  let loaded =
+    match Walk_keys.curve_of scheme with
+    | Ok curve ->
+        Result.map (fun k0 -> Address_search.Scalar k0) (Key_files.load_or_create_base curve path)
+    | Error _ ->
+        Result.map (fun b -> Address_search.Seed_base b) (Key_files.load_or_create_seed_base path)
+  in
+  match loaded with Ok base -> Ok base | Error e -> fail 2 "--base-key-file: %s" e
+
+(* The keys of one base-key file are linked. Said once, by the process the
+   user started: the children of a multi-device search have a range. *)
+let warn_linked_keys o =
+  if o.base_key_file <> None && o.max_matches <> Some 1 && o.start = None && o.count = None then
+    prerr_endline
+      "warning: the keys found with one base-key file are linked: whoever learns one of them, or \
+       the file, can find the others. Do not use them as unrelated keys."
 
 let child_args ~name ~key_dir o =
   let opt flag = function Some v -> [flag; v] | None -> [] in
@@ -107,17 +115,28 @@ let run o args =
   let* range = range_of o in
   let* key_dir = check_key_dir o.key_dir in
   let* devices = select_devices ~cpu:o.cpu ~device:o.device in
-  let* base = base_of scheme o in
+  (* With a file, the base is read here even when child processes do the
+     search, so that the file exists before they start. Without one, a base
+     gives one key at most (see Address_search.run). *)
+  let* base, fresh =
+    match o.base_key_file with
+    | Some path -> Result.map (fun base -> (Some base, None)) (base_of_file scheme path)
+    | None -> Ok (None, Some (fun () -> fresh_base scheme))
+  in
   match devices with
   | [(_, device)] ->
       Search.install_signal_handlers () ;
+      warn_linked_keys o ;
+      let base = match base with Some base -> base | None -> fresh_base scheme in
       let engine = Address_search.make_engine ~scheme ~target ~device base in
       let outcome =
-        Address_search.run ?max_matches:o.max_matches ?timeout:o.timeout ?progress:o.progress ~scheme
-          ~target ~device ~engine ~range ~key_dir ~out:stdout ~err:stderr ()
+        Address_search.run ?max_matches:o.max_matches ?timeout:o.timeout ?progress:o.progress
+          ?fresh_base:fresh ~scheme ~target ~device ~engine ~range ~key_dir ~out:stdout ~err:stderr
+          ()
       in
       Ok (Address_search.exit_code outcome.reason)
   | devices ->
+      warn_linked_keys o ;
       Ok
         (Multi_device.run ~slice:Offset_space.slice ~slices:(o.base_key_file <> None)
            ~exe:Sys.executable_name ~common_args:(child_args ~name ~key_dir o) ~devices ~range

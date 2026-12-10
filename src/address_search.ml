@@ -16,13 +16,14 @@ let default_batch = 256
    flag and the timeout); [on_hits] gets the chunk indices that pass the
    prefilter after each launch; the result is the number of offsets
    searched, the chunk size when the whole chunk was. *)
+type base = Scalar of Z.t | Seed_base of string
+
 type engine = {
   describe : string;
   run_chunk : chunk:int -> stop:(unit -> bool) -> on_hits:(int list -> unit) -> int;
   confirm : int64 -> (string * string) option;
+  rebase : base -> unit;  (** go on from another base, of the kind the engine was made with *)
 }
-
-type base = Scalar of Z.t | Seed_base of string
 
 type params = {
   scheme : Address.scheme;
@@ -31,6 +32,7 @@ type params = {
   device : Device_search.device;
   key_dir : string;
   max_matches : int option;
+  fresh_base : (unit -> base) option;
   prefix : string;
   out : out_channel;
   err : out_channel;
@@ -41,6 +43,7 @@ type state = {
   mutable matches : int;
   mutable covered : int;
   mutable stop : reason option;
+  mutable base_used : bool;  (** a key of the current base was written; see [fresh_base] *)
   mutable rate_reported : bool;
   mutable last_launch : float;
   mutable last_searched : int;
@@ -88,6 +91,7 @@ let handle_hit p st ~chunk index =
       | Ok (Key_files.New path) -> (
           Printf.fprintf p.out "%s %s\n%!" address path ;
           st.matches <- st.matches + 1 ;
+          st.base_used <- true ;
           match p.max_matches with
           | Some k when st.matches >= k -> set_stop st (Stopped Search.Max_matches)
           | _ -> ()))
@@ -121,19 +125,36 @@ let stop_requested st ~range ~timeout clock =
   if st.covered >= range.Offset_space.count then set_stop st (Stopped Completed)
   else ignore (signal_stop st ~timeout clock)
 
+(* With [fresh_base] (a search without a base-key file), a base gives one key
+   at most: two keys of one base differ by a small known offset, so one of
+   them would give the other away. After a match the other hits of the launch
+   are dropped, the rest of the chunk is skipped and the engine goes on from a
+   fresh base. *)
+let one_key_per_base p st = p.fresh_base <> None && st.base_used
+
+let renew_base p st =
+  match p.fresh_base with
+  | Some fresh when st.base_used ->
+      p.engine.rebase (fresh ()) ;
+      st.base_used <- false
+  | _ -> ()
+
 let run_chunk p st ~timeout clock chunk =
   let t_launch = Unix.gettimeofday () in
   let searched =
     p.engine.run_chunk ~chunk
-      ~stop:(fun () -> signal_stop st ~timeout clock)
-      ~on_hits:(List.iter (fun index -> if st.stop = None then handle_hit p st ~chunk index))
+      ~stop:(fun () -> signal_stop st ~timeout clock || one_key_per_base p st)
+      ~on_hits:
+        (List.iter (fun index ->
+             if st.stop = None && not (one_key_per_base p st) then handle_hit p st ~chunk index))
   in
   st.last_launch <- Unix.gettimeofday () -. t_launch ;
   st.last_searched <- searched ;
-  if searched = Offset_space.chunk_size && st.stop = None then begin
+  if st.stop = None && (searched = Offset_space.chunk_size || one_key_per_base p st) then begin
     st.covered <- st.covered + 1 ;
-    st.tested <- st.tested + Offset_space.chunk_size
-  end
+    st.tested <- st.tested + searched
+  end ;
+  if st.stop = None then renew_base p st
 
 let loop p st ~range ~timeout ~progress clock =
   while st.stop = None do
@@ -158,14 +179,16 @@ let walk_engine ~threads ~batch ~scheme ~target ~device ~k0 =
     | Ok curve, Ok kernel -> (curve, kernel)
     | _ -> invalid_arg "Address_search: unsupported scheme"
   in
-  let p0 = lazy (Curve_ref.scalar_mul curve k0 (Curve_ref.generator curve)) in
+  let point k = lazy (Curve_ref.scalar_mul curve k (Curve_ref.generator curve)) in
+  let k0 = ref k0 in
+  let p0 = ref (point !k0) in
   let walker = ref None in
   let walker_at chunk =
     match !walker with
     | Some w when Walk_run.chunk w = chunk -> w
     | _ ->
         let w =
-          Walk_run.create device kernel target ~threads ~batch ~p0:(Lazy.force p0) ~chunk
+          Walk_run.create device kernel target ~threads ~batch ~p0:(Lazy.force !p0) ~chunk
         in
         walker := Some w ;
         w
@@ -180,7 +203,16 @@ let walk_engine ~threads ~batch ~scheme ~target ~device ~k0 =
         on_hits (Walk_run.run w) ;
         Walk_run.advance w ;
         Offset_space.chunk_size);
-    confirm = (fun j -> Walk_keys.confirm scheme curve target ~k0 j);
+    confirm = (fun j -> Walk_keys.confirm scheme curve target ~k0:!k0 j);
+    rebase =
+      (function
+      | Seed_base _ -> invalid_arg "Address_search: base of the wrong kind"
+      | Scalar k ->
+          k0 := k ;
+          p0 := point k ;
+          Option.iter
+            (fun w -> Walk_run.rebase w ~p0:(Lazy.force !p0) ~chunk:(Walk_run.chunk w))
+            !walker);
   }
 
 (* tz1: the seeds of the base are enumerated on the device (see Seed_run),
@@ -191,7 +223,8 @@ let seed_engine ~threads ~batch ~target ~device ~base =
   if launch < 1 || Offset_space.chunk_size mod launch <> 0 then
     invalid_arg "Address_search: launch size" ;
   let launches = Offset_space.chunk_size / launch in
-  let runner = lazy (Seed_run.create device target ~base ~threads ~batch) in
+  let base = ref base in
+  let runner = lazy (Seed_run.create device target ~base:!base ~threads ~batch) in
   {
     describe =
       Printf.sprintf
@@ -209,7 +242,13 @@ let seed_engine ~threads ~batch ~target ~device ~base =
           end
         in
         go 0);
-    confirm = (fun j -> Seed_keys.confirm target ~base j);
+    confirm = (fun j -> Seed_keys.confirm target ~base:!base j);
+    rebase =
+      (function
+      | Scalar _ -> invalid_arg "Address_search: base of the wrong kind"
+      | Seed_base b ->
+          base := b ;
+          if Lazy.is_val runner then Seed_run.rebase (Lazy.force runner) b);
   }
 
 let default_seed_threads = 4096
@@ -231,11 +270,11 @@ let make_engine ?threads ?batch ~scheme ~target ~device base =
         ~batch:(Option.value batch ~default:default_batch)
         ~scheme ~target ~device ~k0
 
-let run ?max_matches ?timeout ?progress ?label ~scheme ~target ~device ~engine ~range ~key_dir ~out
-    ~err () =
+let run ?max_matches ?timeout ?progress ?label ?fresh_base ~scheme ~target ~device ~engine ~range
+    ~key_dir ~out ~err () =
   let p =
     {
-      scheme; engine; target; device; key_dir; max_matches;
+      scheme; engine; target; device; key_dir; max_matches; fresh_base;
       prefix = (match label with Some l -> l ^ " " | None -> "");
       out; err;
     }
@@ -243,7 +282,8 @@ let run ?max_matches ?timeout ?progress ?label ~scheme ~target ~device ~engine ~
   startup p ;
   let t0 = Unix.gettimeofday () in
   let st =
-    {tested = 0; matches = 0; covered = 0; stop = None; rate_reported = false; last_launch = 0.;
+    {tested = 0; matches = 0; covered = 0; stop = None; base_used = false; rate_reported = false;
+     last_launch = 0.;
      last_searched = 0}
   in
   let clock = {t0; last_progress = t0; tested_at_last = 0} in

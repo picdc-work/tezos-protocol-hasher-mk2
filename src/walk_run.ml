@@ -150,6 +150,14 @@ let create ?cap dev k target ~threads ~batch ~p0 ~chunk =
     cap;
   }
 
+(* Moves the walker to another base point [p0], at [chunk]. The tables and the
+   scratch vectors, which do not depend on the base, are kept. *)
+let rebase t ~p0 ~chunk =
+  let x, y = pack_points t.kernel (base_points t.kernel ~p0 ~threads:t.threads ~batch:t.batch ~chunk) in
+  t.cur_x <- x ;
+  t.cur_y <- y ;
+  t.chunk <- chunk
+
 let block = 256
 
 (* Launches threads [first, first + n); returns the number of hits counted
