@@ -79,6 +79,15 @@ let run ?(slice = Nonce_space.slice) ?(slices = true) ~exe ~common_args ~devices
       kill_all ()
     end
   in
+  (* A worker that could not write a key file (exit status 4): the others
+     are stopped too, and the status is passed on. *)
+  let key_file_failed = ref false in
+  let key_file_failure () =
+    if not !key_file_failed then begin
+      key_file_failed := true ;
+      kill_all ()
+    end
+  in
   let on_out_line _w line =
     if not !max_reached then begin
       print_string (line ^ "\n") ;
@@ -94,7 +103,10 @@ let run ?(slice = Nonce_space.slice) ?(slices = true) ~exe ~common_args ~devices
   let on_err_line w line =
     if starts_with ~prefix:"stopped " line then begin
       w.stopped <- parse_stopped line ;
-      (match w.stopped with Some ("device-error", _, _) -> device_failure () | _ -> ()) ;
+      (match w.stopped with
+      | Some ("device-error", _, _) -> device_failure ()
+      | Some ("key-file-error", _, _) -> key_file_failure ()
+      | _ -> ()) ;
       let rest = String.sub line 8 (String.length line - 8) in
       if slices then
         Printf.eprintf "stopped device=%d slice=%d+%d %s\n%!" w.index w.slice.first_chunk
@@ -133,7 +145,10 @@ let run ?(slice = Nonce_space.slice) ?(slices = true) ~exe ~common_args ~devices
           | 0, _ -> ()
           | _, status ->
               w.status <- Some status ;
-              (match status with Unix.WEXITED (0 | 130) -> () | _ -> device_failure ())
+              (match status with
+              | Unix.WEXITED (0 | 130) -> ()
+              | Unix.WEXITED 4 -> key_file_failure ()
+              | _ -> device_failure ())
           | exception Unix.Unix_error (Unix.EINTR, _, _) -> ())
       workers
   in
@@ -178,13 +193,14 @@ let run ?(slice = Nonce_space.slice) ?(slices = true) ~exe ~common_args ~devices
   let reasons = List.map (fun (w, _) -> match w.stopped with Some (r, _, _) -> r | None -> "device-error") statuses in
   let failed =
     List.exists
-      (fun (_, s) -> match s with Unix.WEXITED (0 | 130) -> false | _ -> true)
+      (fun (_, s) -> match s with Unix.WEXITED (0 | 4 | 130) -> false | _ -> true)
       statuses
   in
   let reason =
     if !max_reached then "max-matches"
     else if !terminate then "interrupted"
     else if !device_failed || failed || List.mem "device-error" reasons then "device-error"
+    else if !key_file_failed then "key-file-error"
     else if List.mem "interrupted" reasons then "interrupted"
     else if List.mem "timeout" reasons then "timeout"
     else "completed"
@@ -193,4 +209,4 @@ let run ?(slice = Nonce_space.slice) ?(slices = true) ~exe ~common_args ~devices
   Printf.eprintf "stopped reason=%s tested=%d matches=%d\n%!" reason
     (sum (fun (_, t, _) -> t))
     (if !max_reached then !printed else sum (fun (_, _, m) -> m)) ;
-  match reason with "interrupted" -> 130 | "device-error" -> 3 | _ -> 0
+  match reason with "interrupted" -> 130 | "device-error" -> 3 | "key-file-error" -> 4 | _ -> 0

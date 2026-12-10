@@ -49,6 +49,11 @@ let worker scenario =
           stopped "completed" 0;
           exit 3
       | "missing-receipt" -> exit 0
+      | "key-file-error" ->
+          stopped "key-file-error" 0;
+          Unix.sleepf 0.1;
+          exit 4
+      | "silent-key-file-error" -> exit 4
       | "max-matches" ->
           print_endline "match";
           stopped "max-matches" 0

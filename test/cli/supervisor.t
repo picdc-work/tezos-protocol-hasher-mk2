@@ -43,6 +43,16 @@ Abnormal exits and a missing receipt must also stop peers promptly.
   $ tail -1 err.txt
   stopped reason=device-error tested=0 matches=0
 
+A worker that cannot write a key file (exit status 4) stops the peer, and
+the supervisor passes the status on.
+
+  $ supervisor-probe key-file-error 2>err.txt
+  [4]
+  $ tail -1 err.txt
+  stopped reason=key-file-error tested=0 matches=0
+  $ grep '^stopped device=1 ' err.txt
+  stopped device=1 slice=1001+1 reason=interrupted next_chunk=1001 tested=0 matches=0
+
 Intentional stops keep their original result despite signalling peers.
 
   $ supervisor-probe max-matches 2>err.txt
